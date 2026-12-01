@@ -188,7 +188,7 @@
       </ol>
     </li>
     <li><a href="#nacteni">Načtení nastavení ze souboru</a></li>
-    <li><a href="#topi-ai">Topí AI – odesílání dat</a></li>
+    <li><a href="#topi-ai">Topí AI – odesílání dat a okno</a></li>
     <li><a href="#ekviterma">Ekviterma</a>
       <ol>
         <li><a href="#ekviterma-k-cemu">K čemu to je</a></li>
@@ -857,6 +857,20 @@ switch.mar_zebra;zapnuto;Zebra</pre>
     </ol>
     <span class="cesta">Nastavení → Zařízení a služby → Acond Regulator (MaR) → Konfigurovat → Topí AI – odesílání dat</span>
     <p>Stav posledního odeslání a tlačítko <strong>Odeslat data teď</strong> jsou ve Statistice v okně Export, pod exportem dat. Hláška „token neplatí“ znamená, že je potřeba nový token od správce.</p>
+  </section>
+
+  <section id="topi-ai-okno">
+    <h3>Okno Topí AI pod Schématem</h3>
+    <p>Pod Schématem (v Pohledu i v okně Schéma) je okno se zprávami. <strong>Nahoře</strong> je to nejdůležitější — čekající návrh, jinak nejnovější zpráva. <strong>Dole</strong> šedě předchozí zpráva. Ťuknutím na okno se otevře podokno <strong>Topí AI</strong> s celou zprávou a historií.</p>
+    <ul>
+      <li><strong>✔ Vše v pořádku</strong> — denní kontrola s krátkým faktem (třeba rozsah teplot).</li>
+      <li><strong>⚙ Změna</strong> — AI upravila nastavení a píše proč.</li>
+      <li><strong>★ Návrh</strong> — AI navrhuje změnu; pod oknem jsou tlačítka <strong>Použít návrh</strong> a <strong>Zahodit</strong>. Návrh má platnost; když ho nikdo nepoužije, propadne.</li>
+      <li><strong>? Otázka</strong> — když data něco nevysvětlí (třeba jste topili v krbu).</li>
+      <li><strong>i Oznámení</strong> — zpráva od správce všem uživatelům MaR (přijde i bez zapnutého Topí AI).</li>
+    </ul>
+    <p>V podokně Topí AI je přepínač <strong>Použít změny hned</strong>: vypnutý (výchozí) = každou změnu nejdřív uvidíš jako návrh a potvrdíš; zapnutý = MaR změnu nastaví sám a napíše, co udělal. Tlačítko <strong>Vrátit zpět poslední změnu</strong> vrátí nastavení do stavu před poslední změnou. Po změně od AI je ve Stavu regulace tři dny řádek „Nastaveno AI“.</p>
+    <span class="cesta">Schéma → okno Topí AI (ťuknout) → podokno Topí AI</span>
   </section>
 </section>
 
