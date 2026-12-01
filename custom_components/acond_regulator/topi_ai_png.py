@@ -35,6 +35,7 @@ TYPY = {
     "navrh": ("★", (8, 145, 178), "Návrh"),
     "otazka": ("?", (217, 119, 6), "Otázka"),
     "info": ("i", (100, 116, 139), ""),
+    "uzivatel": ("✎", (124, 58, 237), ""),
 }
 
 _FONT = os.path.join(os.path.dirname(__file__), "fonts", "DejaVuSans.ttf")

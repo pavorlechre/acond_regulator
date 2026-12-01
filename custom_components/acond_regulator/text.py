@@ -44,6 +44,8 @@ async def async_setup_entry(
     topeni = data["topeni"]
     async_add_entities(
         [
+            # -> text.mar_ai_zprava_pro: zpráva uživatele pro správce (Topí AI, etapa 3)
+            TopiAiZpravaText(hass.data[DOMAIN][entry.entry_id]["topi_ai"], entry),
             FveSourceText(fve, entry, FVE_SRC_PRETOK_KEY, "Fve zdroj pretok",
                           FVE_SRC_PRETOK_DEFAULT, fve.set_source_pretok,
                           "mdi:transmission-tower-export"),
@@ -150,3 +152,38 @@ class ProfilNazevText(RestoreEntity, TextEntity):
         self._attr_native_value = value
         self._profily.set_nazev(value)
         self.async_write_ha_state()
+
+
+
+class TopiAiZpravaText(TextEntity):
+    """Topí AI – zpráva pro správce (max 255 znaků). Odesílá se tlačítkem
+    button.mar_ai_poslat; po odeslání se pole vyprázdní. -> text.mar_ai_zprava_pro"""
+
+    _attr_has_entity_name = True
+    _attr_name = "Ai zprava pro"
+    _attr_icon = "mdi:message-reply-text-outline"
+    _attr_mode = TextMode.TEXT
+    _attr_native_max = 255
+    _attr_native_min = 0
+    _attr_should_poll = False
+
+    def __init__(self, topi_ai, entry: ConfigEntry) -> None:
+        self._ai = topi_ai
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_ai_zprava_pro"
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+        from .const import signal_topi_ai_updated
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, signal_topi_ai_updated(self._entry.entry_id), self.async_write_ha_state))
+
+    @property
+    def native_value(self) -> str:
+        return self._ai.koncept
+
+    async def async_set_value(self, value: str) -> None:
+        await self._ai.async_set_koncept(value)

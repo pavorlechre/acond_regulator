@@ -66,6 +66,9 @@ async def async_setup_entry(
                          data["topi_ai"].async_zahodit),
             ProfilButton(entry, "Ai vratit", "mdi:undo-variant",
                          data["topi_ai"].async_vratit),
+            # -> button.mar_ai_poslat: odeslat zprávu z text.mar_ai_zprava_pro (etapa 3)
+            ProfilButton(entry, "Ai poslat", "mdi:send-outline",
+                         data["topi_ai"].async_poslat),
         ]
     )
 

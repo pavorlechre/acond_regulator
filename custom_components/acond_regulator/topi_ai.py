@@ -23,6 +23,15 @@ Etapa 2 (Pavle 1. 12. 2026, `claude/TOPI_AI_ETAPA2.md`):
 - Okno Topí AI (`image.mar_topi_ai`, `sensor.mar_ai_zprava`): nahoře nejdůležitější
   (čekající návrh > nejnovější zpráva), dole předchozí, historie.
 - Oznámení všem: `oznameni/oznameni.json` ve veřejném repu MaR, á 1 h, bez tokenu.
+
+Etapa 3 (Pavle 1. 12. 2026, `claude/TOPI_AI_ETAPA3.md`):
+- Zpráva uživatele (`text.mar_ai_zprava_pro` + `button.mar_ai_poslat`) → Issue `uzivatel`
+  se stavem topení a `@pavorlechre`; je-li v okně nezodpovězená otázka AI (≤ 48 h), připojí se
+  jako komentář k jejímu Issue. Otázku AI (zprava.json typu `otazka`) MaR založí jako Issue.
+- Komentáře správce (bez značky `<!-- mar -->`) → okno jako „Správce“.
+- Hlídač (`hlidac.py`): 6 událostí → Issue `hlidac`, max 1× za 6 h, věta v okně.
+- Upozornění správci: MaR jedná jeho tokenem, GitHub na vlastní akce nepípne → e-mail
+  („Include your own updates“, rozhodnutí Pavla).
 """
 from __future__ import annotations
 
@@ -48,7 +57,15 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import nacteni
+from .hlidac import TEXTY as HLIDAC_TEXTY, Hlidac, Snimek
 from .const import (
+    ACOND_BIT_DEFROST,
+    ACOND_BIT_TUV,
+    ACOND_COMP_BIT,
+    ACOND_INDOOR,
+    ACOND_OUTDOOR,
+    ACOND_RETURN_ACT,
+    STRATEGY_BEZ_MAR,
     CONF_AI_ODESILAT,
     CONF_AI_REPO,
     CONF_AI_TOKEN,
@@ -67,6 +84,10 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 API = "https://api.github.com"
+ZNACKA = "<!-- mar -->"                 # vše, co píše MaR (rozliší od komentářů správce)
+SPRAVCE = "@pavorlechre"
+OTAZKA_PLATI_S = 48 * 3600
+ACOND_PORUCHA = "binary_sensor.acond_30007_tc_status_bit_2"
 _LOGGERY = ("custom_components.acond_regulator", "custom_components.acond")
 _AI_KONTEXT_MODUL = "custom_components.acond.ai_context"
 
@@ -176,6 +197,37 @@ class GitHub:
             return None
         return base64.b64decode(telo.get("content") or "")
 
+    async def issue(self, nadpis: str, telo: str, stitky: list[str]) -> int:
+        try:
+            r = await self._api("POST", "/issues", {"title": nadpis, "body": telo, "labels": stitky})
+        except ChybaGitHub as err:
+            if err.args[1:] != (422,):
+                raise
+            r = await self._api("POST", "/issues", {"title": nadpis, "body": telo})
+        return int(r["number"])
+
+    async def komentar(self, cislo: int, telo: str) -> None:
+        await self._api("POST", f"/issues/{cislo}/comments", {"body": telo})
+
+    async def komentare_od(self, od_iso: str, etag: str | None) -> tuple[list | None, str | None]:
+        """Komentáře v repu od času (podmíněně). (None, etag) = beze změny."""
+        h = dict(self._h)
+        if etag:
+            h["If-None-Match"] = etag
+        url = f"{API}/repos/{self.repo}/issues/comments?since={od_iso}&per_page=50&sort=created&direction=asc"
+        try:
+            async with self._s.request("GET", url, headers=h,
+                                       timeout=aiohttp.ClientTimeout(total=30)) as r:
+                if r.status == 304:
+                    return None, etag
+                if r.status != 200:
+                    raise ChybaGitHub(f"komentáře: GitHub {r.status}", r.status)
+                return (await r.json(content_type=None)) or [], r.headers.get("ETag")
+        except ChybaGitHub:
+            raise
+        except Exception as err:  # noqa: BLE001
+            raise ChybaGitHub(f"GitHub nedostupný ({type(err).__name__})") from err
+
     async def vyzkousej(self) -> None:
         """Repo vidím a smím zapisovat (blob nic nemění na větvi)."""
         await self._api("GET", "")
@@ -279,6 +331,11 @@ class _Etapa2:
             gh = GitHub(async_get_clientsession(self.hass), repo, token)
             if self.st.get("potvrzeni"):
                 await self._zapis_potvrzeni(gh)
+            for krok in (self._odeslat_frontu, self._nacti_komentare):
+                try:                       # rozhovor nesmí zablokovat změny a naopak
+                    await krok(gh)
+                except ChybaGitHub as err:
+                    _LOGGER.debug("Topí AI %s: %s", krok.__name__, err.args[0])
             if not self.st.get("vetev"):
                 self.st["vetev"] = await gh.vychozi_vetev()
             sha, etag = await gh.vrchol(self.st["vetev"], self.st.get("ref_etag"))
@@ -291,6 +348,7 @@ class _Etapa2:
             self._uloz()
             if self.st.get("potvrzeni"):
                 await self._zapis_potvrzeni(gh)
+            await self._odeslat_frontu(gh)
         except ChybaGitHub as err:
             _LOGGER.debug("Topí AI zvonek: %s", err.args[0])
         except Exception:  # noqa: BLE001 – nadstavba nesmí nic shodit
@@ -315,8 +373,12 @@ class _Etapa2:
                 self.st["zprava_id"] = zid
                 typ = z.get("typ") or "info"
                 if typ != "zmena":                 # změnu ohlásí _prijmi_zmenu
-                    self._pridej(typ if typ in ("ok", "otazka", "info") else "info",
-                                 str(z.get("text") or ""), "AI", zid)
+                    text = str(z.get("text") or "")
+                    self._pridej(typ if typ in ("ok", "otazka", "info") else "info", text, "AI", zid)
+                    if typ == "otazka":
+                        self._do_fronty({"druh": "otazka", "nadpis": f"Otázka AI: {text[:60]}",
+                                         "telo": f"{text}\n\n{SPRAVCE} {ZNACKA}",
+                                         "stitky": ["otazka"]})
 
     async def _prijmi_zmenu(self, hl: dict, text: str) -> None:
         zid = hl["id"]
@@ -431,10 +493,175 @@ class _Etapa2:
         self._uloz()
 
 
+class _Etapa3:
+    """Rozhovor (zprávy uživatele, otázky, komentáře správce) a hlídač."""
+
+    # --- zprávy uživatele ---------------------------------------------------------
+    async def async_set_koncept(self, text: str) -> None:
+        self.koncept = (text or "")[:255]
+        self._notify()
+
+    def _otevrena_otazka(self) -> dict | None:
+        o = self.st.get("otazka")
+        if not o or o.get("odpovezeno") or not o.get("cislo"):
+            return None
+        t = dt_util.parse_datetime(o.get("cas") or "")
+        if t is None or (dt_util.now() - t).total_seconds() > OTAZKA_PLATI_S:
+            return None
+        return o
+
+    async def async_poslat(self) -> None:
+        text = (self.koncept or "").strip()
+        if not text:
+            return
+        if not self.zapnuto:
+            self._pridej("info", "Zprávu nejde poslat – Topí AI není zapnuté.", "MaR")
+            return
+        self.koncept = ""
+        o = self._otevrena_otazka()
+        if o:
+            o["odpovezeno"] = True
+            self._pridej("uzivatel", text, "Vy · odpověď")
+            self._do_fronty({"druh": "komentar", "cislo": o["cislo"],
+                             "telo": f"**Odpověď uživatele:** {text}\n\n{self._stav_ted()}\n\n{SPRAVCE} {ZNACKA}"})
+        else:
+            self._pridej("uzivatel", text, "Vy")
+            self._do_fronty({"druh": "issue", "nadpis": f"Uživatel: {text[:60]}",
+                             "telo": f"{text}\n\n{self._stav_ted()}\n\n{SPRAVCE} {ZNACKA}",
+                             "stitky": ["uzivatel"]})
+        self.hass.async_create_task(self.async_zvonek())
+
+    def _do_fronty(self, polozka: dict) -> None:
+        self.st["odchozi"] = (list(self.st.get("odchozi") or []) + [polozka])[-30:]
+        self._uloz()
+
+    async def _odeslat_frontu(self, gh) -> None:
+        while self.st.get("odchozi"):
+            p = self.st["odchozi"][0]
+            if p["druh"] == "komentar":
+                await gh.komentar(int(p["cislo"]), p["telo"])
+            else:
+                cislo = await gh.issue(p["nadpis"], p["telo"], p.get("stitky") or [])
+                if p["druh"] == "otazka":
+                    self.st["otazka"] = {"cislo": cislo, "cas": dt_util.now().isoformat(timespec="seconds"),
+                                         "odpovezeno": False}
+                elif p["druh"] == "hlidac":
+                    self.st["hlidac_issue"] = {**(self.st.get("hlidac_issue") or {}), p["udalost"]: cislo}
+            self.st["odchozi"] = self.st["odchozi"][1:]
+            self._uloz()
+
+    def _stav_ted(self) -> str:
+        def v(eid):
+            s = self.hass.states.get(eid)
+            return s.state if s is not None else "?"
+        c = self.coordinator
+        cil = c.room_set() if c is not None and hasattr(c, "room_set") else None
+        strategie = getattr(c, "strategy", "?") if c is not None else "?"
+        komp = "běží" if v(ACOND_COMP_BIT) == "on" else "stojí"
+        return (f"Stav teď: místnost {v(ACOND_INDOOR)} °C (cíl {cil if cil is not None else '?'}), "
+                f"venku {v(ACOND_OUTDOOR)} °C, zpátečka {v(ACOND_RETURN_ACT)} °C, "
+                f"kompresor {komp}, strategie {strategie}. Data dne: `denni/` (18:00).")
+
+    # --- komentáře správce -----------------------------------------------------------
+    async def _nacti_komentare(self, gh) -> None:
+        od = self.st.get("kom_od")
+        if not od:
+            self.st["kom_od"] = dt_util.utcnow().isoformat(timespec="seconds").replace("+00:00", "Z")
+            self._uloz()
+            return
+        kom, etag = await gh.komentare_od(od, self.st.get("kom_etag"))
+        if kom is None:
+            return
+        self.st["kom_etag"] = etag
+        videne = list(self.st.get("kom_videne") or [])
+        for k in kom:
+            kid = k.get("id")
+            telo = str(k.get("body") or "")
+            if kid in videne or ZNACKA in telo:
+                continue
+            videne.append(kid)
+            self._pridej("info", telo.strip(), "Správce", f"kom-{kid}")
+        self.st["kom_videne"] = videne[-300:]
+        self._uloz()
+
+    # --- hlídač --------------------------------------------------------------------
+    @callback
+    def _tik_hlidac(self, _now=None) -> None:
+        if not self.zapnuto:
+            return
+        try:
+            udalosti = self._hlidac.vyhodnot(self._snimek())
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Topí AI hlídač: chyba vyhodnocení", exc_info=True)
+            return
+        for u in udalosti:
+            text = HLIDAC_TEXTY.get(u, u)
+            cislo = (self.st.get("hlidac_issue") or {}).get(u)
+            telo = f"**Hlídač:** {text}.\n\n{self._stav_ted()}\n\n{SPRAVCE} {ZNACKA}"
+            if cislo:
+                self._do_fronty({"druh": "komentar", "cislo": cislo, "telo": telo})
+            else:
+                self._do_fronty({"druh": "hlidac", "udalost": u, "nadpis": f"Hlídač: {text}",
+                                 "telo": telo, "stitky": ["hlidac"]})
+            self._pridej("info", f"MaR upozornil správce: {text}.", "MaR")
+        if udalosti:
+            self.hass.async_create_task(self.async_zvonek())
+
+    def _snimek(self) -> Snimek:
+        import time
+
+        def st(eid):
+            return self.hass.states.get(eid)
+
+        def cislo(eid):
+            s = st(eid)
+            try:
+                return float(s.state) if s is not None else None
+            except (TypeError, ValueError):
+                return None
+
+        def zap(eid):
+            s = st(eid)
+            return None if s is None or s.state in ("unknown", "unavailable") else s.state == "on"
+
+        c = self.coordinator
+        ret = st(ACOND_RETURN_ACT)
+        nedostupne = ret is None or ret.state == "unavailable"
+        strategie = getattr(c, "strategy", None)
+        zamerne = (strategie == STRATEGY_BEZ_MAR
+                   or getattr(c, "utlum_pz", None) is not None
+                   or zap("binary_sensor.acond_30007_tc_status_bit_0") is False)
+        data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {}) if hasattr(self.hass, "data") else {}
+        zb = data.get("zebra")
+        if zb is not None and getattr(zb, "enabled", False) and getattr(zb, "phase_label", None) == "pauza":
+            zamerne = True
+        dn = data.get("dennoc")
+        if dn is not None and getattr(dn, "enabled", False):
+            try:
+                if not dn.inside_now():
+                    zamerne = True
+            except Exception:  # noqa: BLE001
+                pass
+        return Snimek(
+            cas=time.monotonic(),
+            porucha=bool(zap(ACOND_PORUCHA)),
+            nedostupne=nedostupne,
+            zapis_selhava=(c is not None and getattr(c, "last_update_success", True) is False),
+            mistnost=cislo(ACOND_INDOOR),
+            cil=(c.room_set() if c is not None and hasattr(c, "room_set") else None),
+            venku=cislo(ACOND_OUTDOOR),
+            kompresor=zap(ACOND_COMP_BIT),
+            zpatecka=cislo(ACOND_RETURN_ACT),
+            strop=getattr(c, "strop_zp", None),
+            tuv_odmraz=bool(zap(ACOND_BIT_TUV)) or bool(zap(ACOND_BIT_DEFROST)),
+            zamerne_netopi=zamerne,
+        )
+
+
 # --------------------------------------------------------------------------- #
 # Správce
 # --------------------------------------------------------------------------- #
-class TopiAiManager(_Etapa2):
+class TopiAiManager(_Etapa3, _Etapa2):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, export) -> None:
         self.hass = hass
         self.entry = entry
@@ -459,7 +686,16 @@ class TopiAiManager(_Etapa2):
             "ozn_videna": [],
             "potvrzeni": None,        # čeká na zápis do repa
             "nastaveno": None,        # ISO – kdy AI naposledy nastavila (Stav regulace)
+            # etapa 3
+            "odchozi": [],            # fronta Issue/komentářů do repa
+            "otazka": None,           # {cislo, cas, odpovezeno} – poslední otázka AI
+            "kom_etag": None,
+            "kom_od": None,           # ISO – odkdy číst komentáře správce
+            "kom_videne": [],
+            "hlidac_issue": {},       # událost -> číslo Issue
         }
+        self.koncept = ""             # text.mar_ai_zprava_pro (nepersistuje)
+        self._hlidac = Hlidac()
         self.coordinator = None       # pro řádek „Nastaveno AI“ ve Stavu regulace
         self._zvoni = False
 
@@ -495,6 +731,8 @@ class TopiAiManager(_Etapa2):
         self._unsubs.append(async_track_time_interval(
             self.hass, self._tik_oznameni, dt.timedelta(seconds=TOPI_AI_OZNAMENI_S)))
         self._unsubs.append(async_call_later(self.hass, 90, self._tik_oznameni))
+        self._unsubs.append(async_track_time_interval(
+            self.hass, self._tik_hlidac, dt.timedelta(seconds=60)))
 
     def shutdown(self) -> None:
         self._log.odpoj()
