@@ -17,6 +17,7 @@
         "menu_options": {
           "nacist": "Načíst nastavení ze souboru",
           "vratit": "Vrátit stav před posledním načtením",
+          "topi_ai": "Topí AI – odesílání dat",
           "poloha": "Poloha (předpověď počasí)"
         }
       },
@@ -44,10 +45,22 @@
         "data": {
           "ai_kontext": "Vytvořit AI kontext ke kontrole"
         }
+      },
+      "topi_ai": {
+        "title": "Topí AI – odesílání dat",
+        "description": "Každý den v 18:00 MaR odešle data o topení za 24 h (teploty, výkon, nastavení MaR a Aconda, AI kontext a varování MaR a Aconda) do soukromého úložiště správce. **Nic jiného z Home Assistantu se neodesílá.** Zapnutím s tím souhlasíte.\n\nToken: {token}.\n\n{chyba}",
+        "data": {
+          "ai_odesilat": "Odesílat data",
+          "ai_repo": "Úložiště (vlastník/název, např. pavorlechre/mar-ai-pavel)",
+          "ai_token": "Token (fine-grained, jen pro toto úložiště)"
+        }
       }
     },
     "error": {
-      "soubor_necitelny": "Soubor nejde přečíst. Je to .csv se středníky?"
+      "soubor_necitelny": "Soubor nejde přečíst. Je to .csv se středníky?",
+      "ai_repo_tvar": "Zadej úložiště ve tvaru vlastník/název.",
+      "ai_chybi": "Pro odesílání vyplň úložiště i token.",
+      "ai_spojeni": "Spojení se nepovedlo – podrobnosti v popisu nahoře."
     },
     "abort": {
       "zadna_zaloha": "Zatím není žádná záloha – nic se ještě ze souboru nenačítalo."

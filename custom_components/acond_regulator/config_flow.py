@@ -1,5 +1,6 @@
 """Config flow MaR – poloha (mapový picker); Options = nabídka:
-poloha, načtení nastavení ze souboru (nacteni.py), návrat zálohy před načtením."""
+poloha, načtení nastavení ze souboru (nacteni.py), návrat zálohy před načtením,
+Topí AI (úložiště a token pro denní balík dat, topi_ai.py)."""
 
 from __future__ import annotations
 
@@ -16,8 +17,18 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from . import nacteni
-from .const import CONF_LATITUDE, CONF_LOCATION, CONF_LONGITUDE, DOMAIN
+import re
+
+from . import nacteni, topi_ai
+from .const import (
+    CONF_AI_ODESILAT,
+    CONF_AI_REPO,
+    CONF_AI_TOKEN,
+    CONF_LATITUDE,
+    CONF_LOCATION,
+    CONF_LONGITUDE,
+    DOMAIN,
+)
 
 _AI_KONTEXT = "button.acond_ai_context_acond"   # Acond: Export AI kontextu – jen acond (+ MaR)
 _SOUBOR = "soubor"
@@ -64,7 +75,7 @@ class MarOptionsFlow(OptionsFlow):
         self._vysledek: nacteni.Vysledek | None = None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["nacist", "vratit", "poloha"])
+        return self.async_show_menu(step_id="init", menu_options=["nacist", "vratit", "topi_ai", "poloha"])
 
     # --- poloha (dřívější jediný krok) -------------------------------------
     async def async_step_poloha(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -80,6 +91,40 @@ class MarOptionsFlow(OptionsFlow):
             "longitude": self.entry.data.get(CONF_LONGITUDE, self.hass.config.longitude),
         }
         return self.async_show_form(step_id="poloha", data_schema=_schema(cur))
+
+    # --- Topí AI: úložiště + token pro denní balík -------------------------
+    async def async_step_topi_ai(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        placeholders = {"chyba": ""}
+        d = self.entry.data
+        if user_input is not None:
+            repo = (user_input.get(CONF_AI_REPO) or "").strip().strip("/")
+            token = (user_input.get(CONF_AI_TOKEN) or "").strip() or d.get(CONF_AI_TOKEN, "")
+            on = bool(user_input.get(CONF_AI_ODESILAT))
+            if repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+                errors[CONF_AI_REPO] = "ai_repo_tvar"
+            elif on and not (repo and token):
+                errors["base"] = "ai_chybi"
+            elif on:
+                chyba = await topi_ai.async_vyzkousej(self.hass, repo, token)
+                if chyba:
+                    errors["base"] = "ai_spojeni"
+                    placeholders["chyba"] = chyba
+            if not errors:
+                self.hass.config_entries.async_update_entry(self.entry, data={
+                    **d, CONF_AI_REPO: repo, CONF_AI_TOKEN: token, CONF_AI_ODESILAT: on})
+                return self.async_create_entry(title="", data=dict(self.entry.options))
+        schema = vol.Schema({
+            vol.Optional(CONF_AI_ODESILAT, default=bool(d.get(CONF_AI_ODESILAT))): bool,
+            vol.Optional(CONF_AI_REPO, description={"suggested_value": d.get(CONF_AI_REPO, "")}):
+                selector.TextSelector(),
+            # prázdné = ponechat uložený token (nikdy se nezobrazuje)
+            vol.Optional(CONF_AI_TOKEN): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+        })
+        placeholders["token"] = "uložený – nech prázdné, ať zůstane" if d.get(CONF_AI_TOKEN) else "zatím žádný"
+        return self.async_show_form(step_id="topi_ai", data_schema=schema, errors=errors,
+                                    description_placeholders=placeholders)
 
     # --- načtení nastavení ze souboru ----------------------------------------
     async def async_step_nacist(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

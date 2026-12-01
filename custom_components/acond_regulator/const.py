@@ -1133,6 +1133,20 @@ EXPORT_DELKA_DEFAULT = "1 den"
 EXPORT_KEEP = 5                             # kolik posledních exportů nechat na disku
 
 
+# Topí AI – etapa 1 (Pavle 1. 12. 2026): denní balík do soukromého repa (topi_ai.py)
+CONF_AI_REPO = "ai_repo"                    # entry.data: "vlastnik/repo"
+CONF_AI_TOKEN = "ai_token"                  # entry.data: fine-grained token (jen to repo)
+CONF_AI_ODESILAT = "ai_odesilat"            # entry.data: vypínač odesílání
+TOPI_AI_HODINA = 18                         # denní balík v 18:00, okno 24 h
+TOPI_AI_OPAKOVANI_S = 15 * 60               # po neúspěchu znovu za 15 min (max do půlnoci)
+TOPI_AI_LOG_MAX = 3000                      # kolik varování/chyb MaR+Acond držet v paměti
+
+
+def signal_topi_ai_updated(entry_id: str) -> str:
+    """Dispatcher signál Topí AI (TopiAiManager -> sensor.mar_ai_stav)."""
+    return f"{DOMAIN}_topi_ai_updated_{entry_id}"
+
+
 def signal_export_updated(entry_id: str) -> str:
     """Dispatcher signál exportu (ExportManager -> sensor/select)."""
     return f"{DOMAIN}_export_updated_{entry_id}"

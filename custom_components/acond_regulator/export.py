@@ -127,11 +127,8 @@ class ExportManager:
             self.bezi = False
             self._notify()
 
-    async def _export(self) -> None:
-        dni = EXPORT_DELKY.get(self.delka, 1)
-        konec = dt_util.utcnow().replace(second=0, microsecond=0)
-        start = konec - dt.timedelta(days=dni)
-
+    async def _nacti_historii(self, start, konec):
+        """(zdroje, hist, hist_a) z recorderu pro okno start–konec (UTC)."""
         zdroje = [(nazev, *self._eid(z), prevod) for nazev, z, prevod in _SLOUPCE]
         ids_bez = sorted({e for _n, e, a, _p in zdroje if e and a is None})
         ids_s = sorted({e for _n, e, a, _p in zdroje if e and a is not None})
@@ -152,6 +149,21 @@ class ExportManager:
         rec = get_instance(self.hass)
         hist = await rec.async_add_executor_job(nacti, ids_bez, False)
         hist_a = await rec.async_add_executor_job(nacti, ids_s, True)
+        return zdroje, hist, hist_a
+
+    async def async_csv_text(self, start, konec) -> tuple[str, int]:
+        """CSV (stejné sloupce jako Export) jako text – pro Topí AI. (text, řádků)"""
+        zdroje, hist, hist_a = await self._nacti_historii(start, konec)
+        from homeassistant.components.recorder import get_instance
+
+        return await get_instance(self.hass).async_add_executor_job(
+            _csv_text, start, konec, zdroje, hist, hist_a)
+
+    async def _export(self) -> None:
+        dni = EXPORT_DELKY.get(self.delka, 1)
+        konec = dt_util.utcnow().replace(second=0, microsecond=0)
+        start = konec - dt.timedelta(days=dni)
+        zdroje, hist, hist_a = await self._nacti_historii(start, konec)
 
         directory = self.hass.config.path("www", EXPORT_SUBDIR)
         stamp = dt_util.now().strftime("%Y%m%d-%H%M")
@@ -212,21 +224,27 @@ def _bunka(v) -> str:
     return str(v).replace(";", ",")
 
 
-def _zapis_csv(directory, name, start, konec, zdroje, hist, hist_a) -> int:
+def _csv_text(start, konec, zdroje, hist, hist_a) -> tuple[str, int]:
     kroku = int((konec - start).total_seconds() // 60)
     casy = [start + dt.timedelta(minutes=i) for i in range(kroku + 1)]
     sloupce = []
     for nazev, eid, attr, prevod in zdroje:
         zdroj = hist_a if attr is not None else hist
         sloupce.append(_rada(zdroj.get(eid, []) if eid else [], casy, attr, prevod))
+    radky = [";".join(["cas"] + [z[0] for z in zdroje])]
+    for i, t in enumerate(casy):
+        radek = [dt_util.as_local(t).strftime("%Y-%m-%d %H:%M")]
+        radek += [_bunka(s[i]) for s in sloupce]
+        radky.append(";".join(radek))
+    return "\r\n".join(radky) + "\r\n", len(casy)
+
+
+def _zapis_csv(directory, name, start, konec, zdroje, hist, hist_a) -> int:
+    text, radku = _csv_text(start, konec, zdroje, hist, hist_a)
     os.makedirs(directory, exist_ok=True)
     cesta = os.path.join(directory, name)
     with open(cesta, "w", encoding="utf-8-sig", newline="") as f:
-        f.write(";".join(["cas"] + [z[0] for z in zdroje]) + "\r\n")
-        for i, t in enumerate(casy):
-            radek = [dt_util.as_local(t).strftime("%Y-%m-%d %H:%M")]
-            radek += [_bunka(s[i]) for s in sloupce]
-            f.write(";".join(radek) + "\r\n")
+        f.write(text)
     # úklid: nech posledních EXPORT_KEEP souborů
     stare = sorted(
         (n for n in os.listdir(directory) if n.startswith("mar_") and n.endswith(".csv")),
@@ -237,4 +255,4 @@ def _zapis_csv(directory, name, start, konec, zdroje, hist, hist_a) -> int:
             os.remove(os.path.join(directory, n))
         except OSError:
             pass
-    return len(casy)
+    return radku

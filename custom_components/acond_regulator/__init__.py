@@ -31,6 +31,7 @@ from .coordinator import MarCoordinator
 from .dennoc import DenNocController
 from .dovolena import DovolenaController
 from .export import ExportManager
+from .topi_ai import TopiAiManager
 from .fve import FveController
 from .minimum import MinimumController
 from .okna_teploty import OknaTeplotyController
@@ -215,6 +216,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # odchodem z MaR taky maximum (Pavle 15. 11. 2026). Grandis: nic nedělá.
     tuv_strop = TuvStropController(hass, entry, coordinator)
     await tuv_strop.async_load()
+    export = ExportManager(hass, entry)
+    topi_ai = TopiAiManager(hass, entry, export)
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
         "coordinator": coordinator,
@@ -233,8 +236,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "radiatory": radiatory,
         "tuv_strop": tuv_strop,
         # Export dat po minutách (okno Statistika) – jen na stisk, žádný tik
-        "export": ExportManager(hass, entry),
+        "export": export,
+        # Topí AI – denní balík do soukromého repa v 18:00 (Konfigurovat → Topí AI)
+        "topi_ai": topi_ai,
     }
+    topi_ai.start()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -375,6 +381,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 data["min"].shutdown()
             if data.get("run") is not None:
                 data["run"].shutdown()
+            if data.get("topi_ai") is not None:
+                data["topi_ai"].shutdown()
             if data.get("stats") is not None:
                 await data["stats"].async_stop()
     return ok

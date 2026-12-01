@@ -59,6 +59,7 @@ from .const import (
     signal_topeni_updated,
     signal_r_updated,
     signal_export_updated,
+    signal_topi_ai_updated,
     signal_zebra_updated,
 )
 from .coordinator import MarCoordinator
@@ -138,6 +139,7 @@ async def async_setup_entry(
                           VYROBA, "mdi:solar-power-variant"),
             ProfilStavSensor(data["profily"], entry),
             ExportStavSensor(data["export"], entry),
+            TopiAiStavSensor(data["topi_ai"], entry),      # -> sensor.mar_ai_stav
         ]
         + build_statistics_sensors(stats, entry)
     )
@@ -1108,3 +1110,47 @@ class ExportStavSensor(SensorEntity):
     @property
     def extra_state_attributes(self) -> dict:
         return dict(self._export.vysledek)
+
+
+class TopiAiStavSensor(SensorEntity):
+    """Topí AI – stav posledního odeslání denního balíku. -> sensor.mar_ai_stav
+
+    Hodnota: „vypnuto“ / „probíhá“ / čas posledního odeslání / „chyba“ / „—“.
+    Atributy: vysledek, slozka, radku, commit (odkaz), chyba (srozumitelná věta)."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Ai stav"
+    _attr_icon = "mdi:cloud-check-outline"
+    _attr_should_poll = False
+
+    def __init__(self, topi_ai, entry: ConfigEntry) -> None:
+        self._ai = topi_ai
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_ai_stav"
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_topi_ai_updated(self._entry.entry_id), self.async_write_ha_state
+            )
+        )
+
+    @property
+    def native_value(self) -> str:
+        if self._ai.bezi:
+            return "probíhá"
+        v = self._ai.vysledek
+        if v.get("chyba"):
+            return "chyba"
+        if v.get("cas"):
+            return v["cas"][:16].replace("T", " ")
+        return "—" if self._ai.zapnuto else "vypnuto"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        out = dict(self._ai.vysledek)
+        if out.get("chyba") and "vysledek" not in out:
+            out["vysledek"] = out["chyba"]
+        return out

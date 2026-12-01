@@ -361,6 +361,23 @@ def _zapis_zalohu(adresar: str, jmeno: str, text: str) -> None:
     _prores(adresar, "zaloha_2")
 
 
+def stav_nastaveni_text(hass: HomeAssistant) -> tuple[str, int]:
+    """Současné hodnoty VŠECH položek MaR a Aconda, které jde načíst ze souboru
+    (stejný formát jako záloha – dá se rovnou načíst). Pro Topí AI. (text, řádků)"""
+    radky = [
+        f"# MaR – stav nastavení, {time.strftime('%d. %m. %Y %H:%M')}",
+        "entity_id;hodnota;popisek",
+    ]
+    n = 0
+    for st in sorted(hass.states.async_all(_DOMENY), key=lambda s: s.entity_id):
+        if _povoleno(st.entity_id) is not None or st.state in _UNKNOWN:
+            continue
+        jmeno = str(st.attributes.get("friendly_name") or "").replace(";", ",")
+        radky.append(f"{st.entity_id};{_hodnota_do_souboru(st.entity_id, st.state)};{jmeno}")
+        n += 1
+    return "\n".join(radky) + "\n", n
+
+
 def ulozit_nacteny(hass: HomeAssistant, text: str) -> str:
     """Kopie nahraného souboru do config/mar_nastaveni/ (co se kdy načítalo). Executor."""
     adresar = hass.config.path(NACTENI_DIR)

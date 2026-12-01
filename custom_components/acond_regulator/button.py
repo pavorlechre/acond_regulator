@@ -56,6 +56,9 @@ async def async_setup_entry(
             # -> button.mar_export: CSV po minutách za zvolenou délku (select.mar_export_delka)
             ProfilButton(entry, "Export", "mdi:file-delimited-outline",
                          data["export"].async_export),
+            # -> button.mar_ai_odeslat: Topí AI – denní balík hned (posledních 24 h)
+            ProfilButton(entry, "Ai odeslat", "mdi:cloud-upload-outline",
+                         data["topi_ai"].async_odeslat_ted),
         ]
     )
 

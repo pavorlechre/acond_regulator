@@ -17,7 +17,8 @@
         "menu_options": {
           "nacist": "Load settings from file",
           "vratit": "Restore state before last load",
-          "poloha": "Location (weather forecast)"
+          "poloha": "Location (weather forecast)",
+          "topi_ai": "Topí AI – data upload"
         }
       },
       "poloha": {
@@ -44,10 +45,22 @@
         "data": {
           "ai_kontext": "Create AI context for review"
         }
+      },
+      "topi_ai": {
+        "title": "Topí AI – data upload",
+        "description": "Every day at 18:00 MaR uploads 24 h of heating data (temperatures, power, MaR and Acond settings, AI context and MaR/Acond warnings) to the administrator's private repository. **Nothing else from Home Assistant is sent.** Enabling it means you agree.\n\nToken: {token}.\n\n{chyba}",
+        "data": {
+          "ai_odesilat": "Upload data",
+          "ai_repo": "Repository (owner/name)",
+          "ai_token": "Token (fine-grained, this repository only)"
+        }
       }
     },
     "error": {
-      "soubor_necitelny": "The file can't be read. Is it a semicolon .csv?"
+      "soubor_necitelny": "The file can't be read. Is it a semicolon .csv?",
+      "ai_repo_tvar": "Use the form owner/name.",
+      "ai_chybi": "Fill in both repository and token to upload.",
+      "ai_spojeni": "Connection failed – see the description above."
     },
     "abort": {
       "zadna_zaloha": "No backup yet – nothing has been loaded from a file."
