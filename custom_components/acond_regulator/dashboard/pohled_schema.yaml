@@ -1316,6 +1316,18 @@
           left: 73.000%
           width: 15.000%
           cursor: pointer
+    - type: tile
+      entity: switch.mar_topi_ai
+      name: Topí AI
+      icon: mdi:robot-happy-outline
+      color: green
+      state_content:
+      - state
+      vertical: false
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: toggle
     - type: picture-entity
       entity: image.mar_topi_ai
       show_state: false
@@ -1367,5 +1379,14 @@
             perform_action: button.press
             target:
               entity_id: button.mar_ai_zahodit
+    - type: entities
+      entities:
+      - type: button
+        name: Topí AI – zprávy, historie, napsat
+        icon: mdi:message-text-outline
+        action_name: Otevřít
+        tap_action:
+          action: navigate
+          navigation_path: /acond-dashboard/mar_topi_ai
     grid_options:
       columns: full

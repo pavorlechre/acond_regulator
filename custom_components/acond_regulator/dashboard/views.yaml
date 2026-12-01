@@ -402,7 +402,7 @@
         state: 'on'
       card:
         type: markdown
-        content: '⚠️ **Dovolená běží.** Po dobu intervalu jsou Okna +/− teploty a změna strategie zablokované. Interval a cíle měň jen s vypnutou dovolenou.
+        content: '{% set dv = state_attr(''sensor.mar_stav'',''dovolena'') or {} %}{% if dv.probiha %}⚠️ **Dovolená běží**{% else %}🗓️ **Dovolená naplánovaná** – začne {{ (dv.od | as_datetime | as_local).strftime(''%-d. %-m. v %H:%M'') if dv.od else ''?'' }}, zatím se nic nemění{% endif %}. Dokud je zapnutá, jsou Okna +/− teploty a změna strategie zablokované. Interval a cíle měň jen s vypnutou dovolenou.
 
           '
     - type: entities
@@ -3826,6 +3826,18 @@
           left: 73.000%
           width: 15.000%
           cursor: pointer
+    - type: tile
+      entity: switch.mar_topi_ai
+      name: Topí AI
+      icon: mdi:robot-happy-outline
+      color: green
+      state_content:
+      - state
+      vertical: false
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: toggle
     - type: picture-entity
       entity: image.mar_topi_ai
       show_state: false
@@ -3880,6 +3892,15 @@
     - type: entities
       entities:
       - type: button
+        name: Topí AI – zprávy, historie, napsat
+        icon: mdi:message-text-outline
+        action_name: Otevřít
+        tap_action:
+          action: navigate
+          navigation_path: /acond-dashboard/mar_topi_ai
+    - type: entities
+      entities:
+      - type: button
         name: Průběh za 24 h
         icon: mdi:chart-line
         action_name: Otevřít
@@ -3904,6 +3925,28 @@
         Správce a jeho AI pomocník kontrolují tvoje topení podle dat, která MaR každý večer v 18:00 odesílá (jen MaR – nic jiného z Home Assistantu). Zprávy, návrhy změn a oznámení správce se ukazují v okně pod Schématem.
 
         '
+    - type: tile
+      entity: switch.mar_topi_ai
+      name: Topí AI
+      icon: mdi:robot-happy-outline
+      color: green
+      state_content:
+      - state
+      vertical: false
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: toggle
+    - type: tile
+      entity: switch.mar_ai_sledovani
+      name: Živé sledování (nejdéle 60 min)
+      icon: mdi:eye-outline
+      color: blue
+      vertical: false
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: toggle
     - type: picture-entity
       entity: image.mar_topi_ai
       show_state: false
@@ -4020,6 +4063,22 @@
           entity_id: button.mar_ai_vratit
         confirmation:
           text: Vrátit nastavení do stavu před poslední změnou (i ruční načtení ze souboru)?
+    - type: markdown
+      content: '### Naplánováno AI
+
+
+        {% set p = state_attr(''sensor.mar_ai_zprava'',''naplanovano'') or [] %}{% for x in p %}- {{ as_timestamp(x.kdy) | timestamp_custom(''%-d. %-m. %H:%M'') }} – {{ x.popis }}
+
+        {% else %}Nic naplánováno.{% endfor %}'
+    - type: entities
+      entities:
+      - type: button
+        name: Plánovač (časovače AI, MaR a Acond)
+        icon: mdi:calendar-clock
+        action_name: Otevřít
+        tap_action:
+          action: navigate
+          navigation_path: /acond-dashboard/mar_planovac
   - type: grid
     cards:
     - type: markdown
@@ -4228,6 +4287,29 @@
           name: Změna teploty (°C)
           icon: mdi:thermometer-plus
     - type: markdown
+      content: '## Topí AI'
+    - type: tile
+      entity: switch.mar_topi_ai
+      name: Topí AI
+      icon: mdi:robot-happy-outline
+      color: green
+      state_content:
+      - state
+      vertical: false
+      tap_action:
+        action: toggle
+      icon_tap_action:
+        action: toggle
+    - type: entities
+      entities:
+      - type: button
+        name: Topí AI – zprávy, historie, napsat
+        icon: mdi:message-text-outline
+        action_name: Otevřít
+        tap_action:
+          action: navigate
+          navigation_path: /acond-dashboard/mar_topi_ai
+    - type: markdown
       content: '## Dovolená'
     - type: conditional
       conditions:
@@ -4236,7 +4318,7 @@
         state: 'on'
       card:
         type: markdown
-        content: '⚠️ **Dovolená běží.** Po dobu intervalu jsou Okna +/− teploty a změna strategie zablokované. Interval a cíle měň jen s vypnutou dovolenou.
+        content: '{% set dv = state_attr(''sensor.mar_stav'',''dovolena'') or {} %}{% if dv.probiha %}⚠️ **Dovolená běží**{% else %}🗓️ **Dovolená naplánovaná** – začne {{ (dv.od | as_datetime | as_local).strftime(''%-d. %-m. v %H:%M'') if dv.od else ''?'' }}, zatím se nic nemění{% endif %}. Dokud je zapnutá, jsou Okna +/− teploty a změna strategie zablokované. Interval a cíle měň jen s vypnutou dovolenou.
 
           '
     - type: entities
@@ -4700,6 +4782,15 @@
   - type: grid
     cards:
     - type: custom:scheduler-card
+      title: Naplánováno AI (Topí AI)
+      tags: ai
+      discover_existing: false
+      time_step: 15
+      include:
+      - '*mar_*'
+      - number.acond_40005_t_set_tuv
+      - number.acond_40014_comp_capacity_max_set
+    - type: custom:scheduler-card
       title: Plánovač MaR
       tags: mar
       discover_existing: false
@@ -4839,3 +4930,4 @@
       exclude_tags:
       - mar
       - acond
+      - ai
