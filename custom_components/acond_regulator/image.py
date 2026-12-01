@@ -91,9 +91,11 @@ from .const import (
     signal_stats_snapshot_days,
     signal_vrstva,
     signal_vrstva_vykon,
+    signal_topi_ai_updated,
 )
 from .coordinator import MarCoordinator
 from .stav_png import sestav_radky, vykresli
+from .topi_ai_png import vykresli as vykresli_topi_ai
 from .pocasi_png import PocasiData, vykresli as vykresli_pocasi, vyhled_tekv
 from .teploty_png import TeplotyData, vykresli as vykresli_teploty
 from .vykon_png import VykonData, vykresli as vykresli_vykon
@@ -332,6 +334,7 @@ async def async_setup_entry(
             VykonImage(hass, coordinator, entry),
             Vykon24Image(hass, coordinator, entry),
             MiniTeplotyImage(hass, coordinator, entry),
+            TopiAiImage(hass, data["topi_ai"], entry),     # -> image.mar_topi_ai
         ]
     )
 
@@ -1252,3 +1255,61 @@ class MiniTeplotyImage(_VrstvaImage):
             pas=[bool(a) or bool(b) for a, b in zip(tuv, odmraz)],
             odmraz=odmraz,
         )
+
+
+
+class TopiAiImage(ImageEntity):
+    """Okno Topí AI pod Schématem (Pavle 1. 12. 2026). -> image.mar_topi_ai
+
+    Nahoře co je teď nejdůležitější (čekající návrh > nejnovější zpráva), dole
+    předchozí. Překreslí se jen při změně (signál Topí AI)."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Topi ai"
+    _attr_content_type = "image/png"
+
+    def __init__(self, hass: HomeAssistant, topi_ai, entry: ConfigEntry) -> None:
+        ImageEntity.__init__(self, hass)
+        self._ai = topi_ai
+        self._entry = entry
+        self._klic = None
+        self._png: bytes | None = None
+        self._attr_unique_id = f"{entry.entry_id}_topi_ai_okno"
+        self._attr_device_info = device_info(entry.entry_id)
+        self._attr_image_last_updated = dt_util.utcnow()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, signal_topi_ai_updated(self._entry.entry_id), self._zmena))
+        self._zmena()
+
+    def _stav(self):
+        nahore, dole = self._ai.okno()
+        rezim = "Použít hned ●" if self._ai.hned else "Na tlačítko ○"
+        return nahore, dole, rezim
+
+    @callback
+    def _zmena(self) -> None:
+        klic = repr(self._stav())
+        if klic == self._klic:
+            return
+        self._klic = klic
+        self._png = None
+        self._attr_image_last_updated = dt_util.utcnow()
+        if self.hass is not None and self.entity_id:
+            self.async_write_ha_state()
+
+    @staticmethod
+    def _na_mistni(iso):
+        if not iso:
+            return None
+        t = dt_util.parse_datetime(str(iso))
+        return dt_util.as_local(t) if t else None
+
+    async def async_image(self) -> bytes | None:
+        if self._png is None:
+            nahore, dole, rezim = self._stav()
+            self._png = await self.hass.async_add_executor_job(
+                vykresli_topi_ai, nahore, dole, rezim, self._na_mistni)
+        return self._png

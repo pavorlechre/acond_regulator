@@ -13,6 +13,16 @@ Návrh: projekt „Regulace“, `claude/TOPI_AI_NAVRH.md` + `TOPI_AI_ETAPA1.md` 
 
 Nastavení (repo, token, vypínač) je v MaR › Konfigurovat → Topí AI (entry.data).
 Bez nových knihoven: aiohttp session z HA.
+
+Etapa 2 (Pavle 1. 12. 2026, `claude/TOPI_AI_ETAPA2.md`):
+- Zvonek á 2 min: podmíněný dotaz na vrchol větve (ETag, 304 = nic nového). Změna →
+  `pro_mar/zprava.json` (zpráva do okna) + `pro_mar/zmena.csv` (formát Načtení nastavení,
+  hlavička `# id:`, `# platnost_do:`, `# zprava:`).
+- Změna: přepínač `switch.mar_ai_hned` → hned načíst, jinak Návrh (Použít / Zahodit),
+  prošlá platnost → propadl. Výsledek MaR zapíše do `od_mar/potvrzeni.json`.
+- Okno Topí AI (`image.mar_topi_ai`, `sensor.mar_ai_zprava`): nahoře nejdůležitější
+  (čekající návrh > nejnovější zpráva), dole předchozí, historie.
+- Oznámení všem: `oznameni/oznameni.json` ve veřejném repu MaR, á 1 h, bez tokenu.
 """
 from __future__ import annotations
 
@@ -29,7 +39,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_time_change,
+    async_track_time_interval,
+)
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import nacteni
@@ -37,7 +52,13 @@ from .const import (
     CONF_AI_ODESILAT,
     CONF_AI_REPO,
     CONF_AI_TOKEN,
+    DOMAIN,
+    TOPI_AI_HISTORIE,
     TOPI_AI_HODINA,
+    TOPI_AI_NASTAVENO_DNI,
+    TOPI_AI_OZNAMENI_S,
+    TOPI_AI_OZNAMENI_URL,
+    TOPI_AI_ZVONEK_S,
     TOPI_AI_LOG_MAX,
     TOPI_AI_OPAKOVANI_S,
     signal_topi_ai_updated,
@@ -120,6 +141,41 @@ class GitHub:
         zprava = (telo or {}).get("message", "") if isinstance(telo, dict) else ""
         raise ChybaGitHub(f"GitHub odpověděl {stav} {zprava}".strip(), stav)
 
+    async def vychozi_vetev(self) -> str:
+        return (await self._api("GET", "")).get("default_branch") or "main"
+
+    async def vrchol(self, vetev: str, etag: str | None) -> tuple[str | None, str | None]:
+        """Podmíněný dotaz na vrchol větve. (sha, etag); sha None = beze změny (304)."""
+        h = dict(self._h)
+        if etag:
+            h["If-None-Match"] = etag
+        url = f"{API}/repos/{self.repo}/git/ref/heads/{vetev}"
+        try:
+            async with self._s.request("GET", url, headers=h,
+                                       timeout=aiohttp.ClientTimeout(total=30)) as r:
+                if r.status == 304:
+                    return None, etag
+                if r.status != 200:
+                    raise ChybaGitHub(f"vrchol větve: GitHub {r.status}", r.status)
+                telo = await r.json(content_type=None)
+                return telo["object"]["sha"], r.headers.get("ETag")
+        except ChybaGitHub:
+            raise
+        except Exception as err:  # noqa: BLE001
+            raise ChybaGitHub(f"GitHub nedostupný ({type(err).__name__})") from err
+
+    async def soubor(self, cesta: str, ref: str) -> bytes | None:
+        """Obsah souboru v daném commitu; None = neexistuje."""
+        try:
+            telo = await self._api("GET", f"/contents/{cesta}?ref={ref}")
+        except ChybaGitHub as err:
+            if "nenalezeno" in err.args[0]:
+                return None
+            raise
+        if not isinstance(telo, dict) or telo.get("encoding") != "base64":
+            return None
+        return base64.b64decode(telo.get("content") or "")
+
     async def vyzkousej(self) -> None:
         """Repo vidím a smím zapisovat (blob nic nemění na větvi)."""
         await self._api("GET", "")
@@ -153,9 +209,232 @@ class GitHub:
 
 
 # --------------------------------------------------------------------------- #
+# Etapa 2 – zpětný směr, okno, oznámení (metody správce)
+# --------------------------------------------------------------------------- #
+class _Etapa2:
+    """Mixin do TopiAiManager (oddělené kvůli čitelnosti)."""
+
+    # --- okno: co ukázat ---------------------------------------------------------
+    def _pridej(self, typ: str, text: str, od: str = "AI", id_: str | None = None) -> None:
+        zp = {"id": id_ or dt_util.now().isoformat(timespec="seconds"),
+              "cas": dt_util.now().isoformat(timespec="minutes"),
+              "typ": typ, "od": od, "text": text}
+        self.st["historie"] = ([zp] + list(self.st["historie"]))[:TOPI_AI_HISTORIE]
+        self._uloz()
+        self._notify()
+
+    def okno(self) -> tuple[dict | None, dict | None]:
+        """(nahoře, dole): čekající návrh > nejnovější zpráva; dole předchozí."""
+        h = list(self.st["historie"])
+        n = self.st.get("navrh")
+        if n:
+            nahore = {"typ": "navrh", "od": "AI", "cas": n.get("cas"), "text": n.get("text") or "",
+                      "plati_do": n.get("plati_do")}
+            return nahore, (h[0] if h else None)
+        if not h:
+            if not self.zapnuto:
+                return ({"typ": "info", "od": "MaR", "cas": None,
+                         "text": "Topí AI není zapnuté. Zapíná se v Konfigurovat → Topí AI."}, None)
+            return ({"typ": "info", "od": "MaR", "cas": None,
+                     "text": "Topí AI je zapnuté. První kontrola přijde po večerním odeslání dat."}, None)
+        return h[0], (h[1] if len(h) > 1 else None)
+
+    @property
+    def hned(self) -> bool:
+        return bool(self.st.get("hned"))
+
+    async def async_set_hned(self, on: bool) -> None:
+        self.st["hned"] = bool(on)
+        self._uloz()
+        self._notify()
+
+    def _promitni_nastaveno(self) -> None:
+        iso = self.st.get("nastaveno")
+        if iso:
+            t = dt_util.parse_datetime(iso)
+            if t is None or dt_util.now() - t > dt.timedelta(days=TOPI_AI_NASTAVENO_DNI):
+                iso = None
+        if self.coordinator is not None:
+            self.coordinator.ai_nastaveno = iso
+
+    # --- zvonek ------------------------------------------------------------------
+    @callback
+    def _tik_zvonek(self, _now=None) -> None:
+        self.hass.async_create_task(self.async_zvonek())
+
+    async def async_zvonek(self) -> None:
+        if self._zvoni:
+            return
+        self._zvoni = True
+        try:
+            self._promitni_nastaveno()
+            n = self.st.get("navrh")
+            if n and prosle(n.get("plati_do"), dt_util.now()):
+                self.st["navrh"] = None
+                self._pridej("info", f"Návrh propadl (nikdo ho nepoužil): {n.get('text') or ''}".strip())
+                self._potvrd(n.get("id"), "propadlo", "")
+            if not self.zapnuto:
+                return
+            repo, token, _on = self._conf()
+            gh = GitHub(async_get_clientsession(self.hass), repo, token)
+            if self.st.get("potvrzeni"):
+                await self._zapis_potvrzeni(gh)
+            if not self.st.get("vetev"):
+                self.st["vetev"] = await gh.vychozi_vetev()
+            sha, etag = await gh.vrchol(self.st["vetev"], self.st.get("ref_etag"))
+            if sha is None or sha == self.st.get("ref_sha"):
+                return
+            zprava = await gh.soubor("pro_mar/zprava.json", sha)
+            zmena = await gh.soubor("pro_mar/zmena.csv", sha)
+            await self._zpracuj(zprava, zmena)
+            self.st["ref_sha"], self.st["ref_etag"] = sha, etag
+            self._uloz()
+            if self.st.get("potvrzeni"):
+                await self._zapis_potvrzeni(gh)
+        except ChybaGitHub as err:
+            _LOGGER.debug("Topí AI zvonek: %s", err.args[0])
+        except Exception:  # noqa: BLE001 – nadstavba nesmí nic shodit
+            _LOGGER.warning("Topí AI: zpracování zprávy z úložiště selhalo", exc_info=True)
+        finally:
+            self._zvoni = False
+
+    async def _zpracuj(self, zprava_b: bytes | None, zmena_b: bytes | None) -> None:
+        zmena_txt = zmena_b.decode("utf-8-sig") if zmena_b else None
+        hl = hlavicka_zmeny(zmena_txt) if zmena_txt else {}
+        if zmena_txt and hl.get("id") and hl["id"] != self.st.get("zmena_id"):
+            self.st["zmena_id"] = hl["id"]
+            await self._prijmi_zmenu(hl, zmena_txt)
+        if zprava_b:
+            try:
+                z = json.loads(zprava_b.decode("utf-8-sig"))
+            except ValueError:
+                _LOGGER.warning("Topí AI: pro_mar/zprava.json není platný JSON")
+                return
+            zid = str(z.get("id") or "")
+            if zid and zid != self.st.get("zprava_id"):
+                self.st["zprava_id"] = zid
+                typ = z.get("typ") or "info"
+                if typ != "zmena":                 # změnu ohlásí _prijmi_zmenu
+                    self._pridej(typ if typ in ("ok", "otazka", "info") else "info",
+                                 str(z.get("text") or ""), "AI", zid)
+
+    async def _prijmi_zmenu(self, hl: dict, text: str) -> None:
+        zid = hl["id"]
+        popis = hl.get("zprava") or "Úprava nastavení"
+        if prosle(hl.get("platnost_do"), dt_util.now()):
+            self._pridej("info", f"Návrh propadl dřív, než dorazil: {popis}")
+            self._potvrd(zid, "propadlo", "")
+            return
+        if self.hned:
+            await self._pouzij(zid, text, popis)
+            return
+        self.st["navrh"] = {"id": zid, "csv": text, "text": popis,
+                            "plati_do": hl.get("platnost_do"),
+                            "cas": dt_util.now().isoformat(timespec="minutes")}
+        self._uloz()
+        self._notify()
+        self._potvrd(zid, "ceka", "")
+
+    async def _pouzij(self, zid: str, text: str, popis: str) -> None:
+        v = await nacteni.async_nacti(self.hass, text, "Topí AI")
+        problem = v.odmitnuto or v.neprevzato or (not v.nastaveno and not v.beze_zmeny)
+        if v.nastaveno:
+            self.st["nastaveno"] = dt_util.now().isoformat(timespec="minutes")
+            self._promitni_nastaveno()
+        dovetek = " (část nepřevzata – správce to uvidí)" if problem else ""
+        self._pridej("zmena", popis + dovetek, "AI", zid)
+        self._potvrd(zid, "odmitnuto" if problem and not v.nastaveno else "pouzito",
+                     v.podrobne(limit=40))
+
+    # --- tlačítka ------------------------------------------------------------------
+    async def async_pouzit(self) -> None:
+        n = self.st.get("navrh")
+        if not n:
+            return
+        self.st["navrh"] = None
+        if prosle(n.get("plati_do"), dt_util.now()):
+            self._pridej("info", f"Návrh propadl: {n.get('text') or ''}")
+            self._potvrd(n.get("id"), "propadlo", "")
+            return
+        await self._pouzij(n["id"], n["csv"], n.get("text") or "Úprava nastavení")
+        self.hass.async_create_task(self.async_zvonek())
+
+    async def async_zahodit(self) -> None:
+        n = self.st.get("navrh")
+        if not n:
+            return
+        self.st["navrh"] = None
+        self._pridej("info", f"Návrh zahozen: {n.get('text') or ''}", "Vy")
+        self._potvrd(n.get("id"), "zahozeno", "")
+        self.hass.async_create_task(self.async_zvonek())
+
+    async def async_vratit(self) -> None:
+        text = await self.hass.async_add_executor_job(nacteni.precti_posledni_zalohu, self.hass)
+        if text is None:
+            self._pridej("info", "Není co vrátit – žádná změna se zatím nenačítala.", "MaR")
+            return
+        v = await nacteni.async_nacti(self.hass, text, "záloha")
+        self._pridej("info", "Vráceno zpět: nastavení před poslední změnou.", "Vy")
+        self._potvrd(self.st.get("zmena_id"), "vraceno", v.podrobne(limit=40))
+        self.hass.async_create_task(self.async_zvonek())
+
+    # --- potvrzení do repa ------------------------------------------------------------
+    def _potvrd(self, zid: str | None, vysledek: str, podrobne: str) -> None:
+        self.st["potvrzeni"] = {"id": zid, "cas": dt_util.now().isoformat(timespec="seconds"),
+                                "vysledek": vysledek, "podrobne": podrobne,
+                                "hned": self.hned}
+        self._uloz()
+
+    async def _zapis_potvrzeni(self, gh) -> None:
+        p = self.st.get("potvrzeni")
+        if not p:
+            return
+        obsah = json.dumps(p, ensure_ascii=False, indent=2).encode("utf-8")
+        await gh.commit({"od_mar/potvrzeni.json": obsah}, f"MaR: potvrzení {p.get('id')} – {p['vysledek']}")
+        if self.st.get("potvrzeni") is p:
+            self.st["potvrzeni"] = None
+        self._uloz()
+
+    # --- oznámení všem ----------------------------------------------------------------
+    @callback
+    def _tik_oznameni(self, _now=None) -> None:
+        self.hass.async_create_task(self.async_oznameni())
+
+    async def async_oznameni(self) -> None:
+        s = async_get_clientsession(self.hass)
+        h = {"User-Agent": "acond_regulator-topi-ai"}
+        if self.st.get("ozn_etag"):
+            h["If-None-Match"] = self.st["ozn_etag"]
+        try:
+            async with s.get(TOPI_AI_OZNAMENI_URL, headers=h,
+                             timeout=aiohttp.ClientTimeout(total=30)) as r:
+                if r.status != 200:
+                    return
+                data = json.loads(await r.text())
+                etag = r.headers.get("ETag")
+        except Exception:  # noqa: BLE001 – oznámení jsou nepovinná
+            _LOGGER.debug("Topí AI: oznámení nejde načíst", exc_info=True)
+            return
+        self.st["ozn_etag"] = etag
+        polozky = data if isinstance(data, list) else (data or {}).get("oznameni", [])
+        videna = list(self.st.get("ozn_videna") or [])
+        ted = dt_util.now()
+        for o in reversed(polozky):                 # nejstarší první -> nejnovější nahoře
+            oid = str((o or {}).get("id") or "")
+            if not oid or oid in videna:
+                continue
+            videna.append(oid)
+            if prosle(o.get("plati_do"), ted):
+                continue
+            self._pridej("info", str(o.get("text") or ""), "Správce", f"ozn-{oid}")
+        self.st["ozn_videna"] = videna[-200:]
+        self._uloz()
+
+
+# --------------------------------------------------------------------------- #
 # Správce
 # --------------------------------------------------------------------------- #
-class TopiAiManager:
+class TopiAiManager(_Etapa2):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, export) -> None:
         self.hass = hass
         self.entry = entry
@@ -165,6 +444,24 @@ class TopiAiManager:
         self._log = LogSbirac()
         self._unsubs: list = []
         self._opakovani = None
+        # etapa 2 – trvalý stav (Store)
+        self._store = Store(hass, 1, f"{DOMAIN}_topi_ai_{entry.entry_id}")
+        self.st: dict = {
+            "hned": False,            # Použít hned (jinak Na tlačítko)
+            "vetev": None,
+            "ref_etag": None,
+            "ref_sha": None,
+            "zprava_id": None,        # poslední zpracovaná pro_mar/zprava.json
+            "zmena_id": None,         # poslední zpracovaná pro_mar/zmena.csv
+            "navrh": None,            # čekající návrh {id, csv, text, plati_do, cas}
+            "historie": [],           # zprávy, nejnovější první
+            "ozn_etag": None,
+            "ozn_videna": [],
+            "potvrzeni": None,        # čeká na zápis do repa
+            "nastaveno": None,        # ISO – kdy AI naposledy nastavila (Stav regulace)
+        }
+        self.coordinator = None       # pro řádek „Nastaveno AI“ ve Stavu regulace
+        self._zvoni = False
 
     # --- nastavení ---------------------------------------------------------
     def _conf(self) -> tuple[str, str, bool]:
@@ -177,10 +474,27 @@ class TopiAiManager:
         return bool(on and repo and token)
 
     # --- životní cyklus ------------------------------------------------------
+    async def async_load(self) -> None:
+        try:
+            ulozeno = await self._store.async_load()
+        except Exception:  # noqa: BLE001
+            ulozeno = None
+        if isinstance(ulozeno, dict):
+            self.st.update({k: v for k, v in ulozeno.items() if k in self.st})
+        self._promitni_nastaveno()
+
+    def _uloz(self) -> None:
+        self._store.async_delay_save(lambda: self.st, 2)
+
     def start(self) -> None:
         self._log.zapoj()
         self._unsubs.append(async_track_time_change(
             self.hass, self._plan, hour=TOPI_AI_HODINA, minute=0, second=0))
+        self._unsubs.append(async_track_time_interval(
+            self.hass, self._tik_zvonek, dt.timedelta(seconds=TOPI_AI_ZVONEK_S)))
+        self._unsubs.append(async_track_time_interval(
+            self.hass, self._tik_oznameni, dt.timedelta(seconds=TOPI_AI_OZNAMENI_S)))
+        self._unsubs.append(async_call_later(self.hass, 90, self._tik_oznameni))
 
     def shutdown(self) -> None:
         self._log.odpoj()
@@ -328,3 +642,35 @@ async def async_vyzkousej(hass: HomeAssistant, repo: str, token: str) -> str | N
         return None
     except ChybaGitHub as err:
         return err.args[0]
+
+
+# --------------------------------------------------------------------------- #
+# Etapa 2 – čisté pomocníky (bez HA, testovatelné)
+# --------------------------------------------------------------------------- #
+def hlavicka_zmeny(text: str) -> dict[str, str]:
+    """`# klic: hodnota` z úvodních komentářů souboru se změnou."""
+    out: dict[str, str] = {}
+    for raw in text.lstrip("\ufeff").splitlines():
+        r = raw.strip()
+        if not r:
+            continue
+        if not r.startswith("#"):
+            break
+        if ":" in r:
+            k, v = r[1:].split(":", 1)
+            out[k.strip().lower()] = v.strip()
+    return out
+
+
+def prosle(plati_do: str | None, ted: dt.datetime) -> bool:
+    if not plati_do:
+        return False
+    t = dt_util.parse_datetime(plati_do)
+    if t is None:
+        try:
+            t = dt.datetime.fromisoformat(plati_do)
+        except ValueError:
+            return False
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+    return ted > t

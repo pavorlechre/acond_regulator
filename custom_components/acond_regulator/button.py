@@ -59,6 +59,13 @@ async def async_setup_entry(
             # -> button.mar_ai_odeslat: Topí AI – denní balík hned (posledních 24 h)
             ProfilButton(entry, "Ai odeslat", "mdi:cloud-upload-outline",
                          data["topi_ai"].async_odeslat_ted),
+            # -> button.mar_ai_pouzit / _zahodit / _vratit (okno Topí AI, etapa 2)
+            ProfilButton(entry, "Ai pouzit", "mdi:check-circle-outline",
+                         data["topi_ai"].async_pouzit),
+            ProfilButton(entry, "Ai zahodit", "mdi:close-circle-outline",
+                         data["topi_ai"].async_zahodit),
+            ProfilButton(entry, "Ai vratit", "mdi:undo-variant",
+                         data["topi_ai"].async_vratit),
         ]
     )
 

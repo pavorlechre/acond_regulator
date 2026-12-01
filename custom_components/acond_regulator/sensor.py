@@ -140,6 +140,7 @@ async def async_setup_entry(
             ProfilStavSensor(data["profily"], entry),
             ExportStavSensor(data["export"], entry),
             TopiAiStavSensor(data["topi_ai"], entry),      # -> sensor.mar_ai_stav
+            TopiAiZpravaSensor(data["topi_ai"], entry),    # -> sensor.mar_ai_zprava
         ]
         + build_statistics_sensors(stats, entry)
     )
@@ -698,6 +699,8 @@ class StavSensor(SensorEntity):
             "topeni_veta": topeni_clause,
             # R-Ekviterma (radiátory, silné čerpadlo): stav, brzda, strop, počítadlo vypnutí
             "radiatory": r_ctrl.as_attr() if r_ctrl is not None else None,
+            # Topí AI – kdy naposledy změnila nastavení (řádek ve Stavu regulace, 3 dny)
+            "ai_nastaveno": getattr(self.coordinator, "ai_nastaveno", None),
             "radiatory_veta": r_clause,
             # vlajka tvrdého stopu: drží se, dokud uživatel master zase nezapne.
             # Dashboard na ni věší podmínku „ukaž nastavení", jinak se karta se stropy
@@ -1154,3 +1157,46 @@ class TopiAiStavSensor(SensorEntity):
         if out.get("chyba") and "vysledek" not in out:
             out["vysledek"] = out["chyba"]
         return out
+
+
+class TopiAiZpravaSensor(SensorEntity):
+    """Okno Topí AI – zprávy. -> sensor.mar_ai_zprava
+
+    Stav = typ toho, co je v okně nahoře: navrh / zmena / ok / otazka / info.
+    Atributy: aktualni, predchozi, historie (posledních 30), navrh (čeká?), hned, zapnuto."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Ai zprava"
+    _attr_icon = "mdi:message-text-outline"
+    _attr_should_poll = False
+
+    def __init__(self, topi_ai, entry: ConfigEntry) -> None:
+        self._ai = topi_ai
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_ai_zprava"
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_topi_ai_updated(self._entry.entry_id), self.async_write_ha_state
+            )
+        )
+
+    @property
+    def native_value(self) -> str:
+        nahore, _ = self._ai.okno()
+        return (nahore or {}).get("typ") or "info"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        nahore, dole = self._ai.okno()
+        return {
+            "aktualni": nahore,
+            "predchozi": dole,
+            "historie": list(self._ai.st.get("historie") or [])[:30],
+            "navrh": self._ai.st.get("navrh") is not None,
+            "hned": self._ai.hned,
+            "zapnuto": self._ai.zapnuto,
+        }

@@ -218,6 +218,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await tuv_strop.async_load()
     export = ExportManager(hass, entry)
     topi_ai = TopiAiManager(hass, entry, export)
+    topi_ai.coordinator = coordinator
+    await topi_ai.async_load()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
         "coordinator": coordinator,

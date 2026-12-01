@@ -125,6 +125,10 @@ def sestav_radky(
         else:
             r.append(("rezim", f"Okna ±: mimo okno · příští v {hhmm(o.get('pristi_zmena'))}"))
 
+    ai = na_mistni(a.get("ai_nastaveno"))
+    if ai is not None:
+        r.append(("rezim", f"Nastaveno AI {ai.day}. {ai.month}."))
+
     v = a.get("dovolena") or {}
     if v.get("aktivni"):
         if v.get("probiha"):

@@ -95,6 +95,7 @@ class MarCoordinator(DataUpdateCoordinator[RegulatorResult]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.entry = entry
         self.strop_zp: float = STROP_ZP_DEFAULT
+        self.ai_nastaveno: str | None = None   # Topí AI – kdy naposledy nastavila (ISO)
         super().__init__(
             hass,
             _LOGGER,

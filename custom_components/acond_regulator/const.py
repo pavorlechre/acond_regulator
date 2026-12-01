@@ -1140,6 +1140,14 @@ CONF_AI_ODESILAT = "ai_odesilat"            # entry.data: vypínač odesílání
 TOPI_AI_HODINA = 18                         # denní balík v 18:00, okno 24 h
 TOPI_AI_OPAKOVANI_S = 15 * 60               # po neúspěchu znovu za 15 min (max do půlnoci)
 TOPI_AI_LOG_MAX = 3000                      # kolik varování/chyb MaR+Acond držet v paměti
+# etapa 2 (Pavle 1. 12. 2026): zpětný směr repo -> MaR, okno Topí AI, oznámení všem
+TOPI_AI_ZVONEK_S = 120                      # á 2 min podmíněný dotaz na vrchol větve
+TOPI_AI_OZNAMENI_S = 3600                   # oznámení všem á 1 h (veřejné repo, bez tokenu)
+TOPI_AI_OZNAMENI_URL = (
+    "https://raw.githubusercontent.com/pavorlechre/acond_regulator/dev/oznameni/oznameni.json"
+)
+TOPI_AI_HISTORIE = 50                       # kolik zpráv drží okno (zbytek je v repu)
+TOPI_AI_NASTAVENO_DNI = 3                   # jak dlouho ukazovat „Nastaveno AI“ ve Stavu regulace
 
 
 def signal_topi_ai_updated(entry_id: str) -> str:

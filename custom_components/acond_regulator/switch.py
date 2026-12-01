@@ -31,6 +31,7 @@ from .const import (
     VRSTVA_VYKON_KEY,
     device_info,
     signal_dennoc_updated,
+    signal_topi_ai_updated,
     signal_dovolena_updated,
     signal_fve_updated,
     signal_topeni_updated,
@@ -67,6 +68,7 @@ async def async_setup_entry(
             VrstvaVykonSwitch(hass, entry),
             SekundarPlus1Switch(data["pokojovka"], data["dovolena"], entry),
             RadiatorySwitch(data["radiatory"], entry),
+            TopiAiHnedSwitch(data["topi_ai"], entry),      # -> switch.mar_ai_hned
         ]
     )
 
@@ -731,3 +733,38 @@ class VrstvaVykonSwitch(RestoreEntity, SwitchEntity):
         self._is_on = False
         self.async_write_ha_state()
         self._ohlas()
+
+
+
+class TopiAiHnedSwitch(SwitchEntity):
+    """Topí AI: Použít hned (zapnuto) / Na tlačítko (vypnuto, výchozí). -> switch.mar_ai_hned
+
+    Stav drží TopiAiManager (Store), switch je jen živé zrcadlo."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Ai hned"
+    _attr_icon = "mdi:robot-outline"
+
+    def __init__(self, topi_ai, entry: ConfigEntry) -> None:
+        self._ai = topi_ai
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_ai_hned"
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_topi_ai_updated(self._entry.entry_id), self.async_write_ha_state
+            )
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self._ai.hned
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._ai.async_set_hned(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._ai.async_set_hned(False)
