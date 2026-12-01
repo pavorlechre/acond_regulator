@@ -873,6 +873,14 @@ switch.mar_zebra;zapnuto;Zebra</pre>
     <span class="cesta">Schéma → okno Topí AI (ťuknout) → podokno Topí AI</span>
   </section>
 
+  <section id="topi-ai-prepinac">
+    <h3>Přepínač Topí AI, plány a živé sledování</h3>
+    <p>Nad oknem je dlaždice <strong>Topí AI</strong> (je i v Nastavení a nahoře v podokně). <strong>Zapnuto (zelená, „topí“)</strong> = AI smí upravovat nastavení a plánovat. <strong>Vypnuto („jen čte“)</strong> = data se dál odesílají, zprávy chodí, hlídač hlídá, ale nic se nemění: návrh od AI se jen ukáže jako zpráva a AI plány stojí. Po aktualizaci je přepínač <strong>vypnutý</strong> – zapni ho, až chceš. Zapnout ho můžeš jen ty, AI ho smí jen vypnout.</p>
+    <p><strong>Časované změny:</strong> AI může změnu naplánovat na určitou dobu (třeba „ve 3:00 zvednu křivku, v 9:00 zpět“). Plány jsou v okně Plánovač nahoře v kartě <strong>Naplánováno AI</strong> a v podokně Topí AI; po splnění se samy smažou. <strong>Vrátit zpět</strong> zruší i plány poslední změny. Plány potřebují integraci Scheduler (HACS), stejně jako Plánovač MaR.</p>
+    <p><strong>Živé sledování</strong> (podokno Topí AI): když něco ladíme spolu, MaR posílá každých 30 s aktuální hodnoty, aby správce viděl, co se děje. Zapínáš a vypínáš ho sám, po 60 minutách se pro jistotu vypne. V liště okna je „sledování do HH:MM“.</p>
+    <p>Denní data z 18:00 se ukládají i jako <strong>poslední export</strong> ve Statistice, takže si je můžeš prohlédnout prohlížečem dat.</p>
+  </section>
+
   <section id="topi-ai-zpravy">
     <h3>Napsat správci a hlídač</h3>
     <p>V podokně Topí AI napiš do pole <strong>Zpráva</strong> krátký text (třeba „večer je mi zima“) a ťukni <strong>Poslat zprávu</strong>. Zpráva se hned ukáže v okně a správce dostane upozornění i se stavem topení v tu chvíli. Když v okně visí <strong>otázka AI</strong>, tvoje zpráva se k ní připojí jako odpověď. Odpověď správce se v okně objeví do pár minut s podpisem <strong>Správce</strong>.</p>

@@ -6,6 +6,17 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Přidáno (0.18.0b40)
+- **Hlavní přepínač Topí AI** (`switch.mar_topi_ai`) – dlaždice nad oknem Topí AI (Pohled i Schéma), v Nastavení a nahoře v podokně. Zapnuto = AI smí měnit nastavení a plánovat („topí“); vypnuto = jen čteme: data, zprávy a hlídač běží dál, ale příchozí změna se jen oznámí a odmítne, čekající návrh se zruší a AI plány se vypnou. **Výchozí vypnuto – po aktualizaci ho zapni.** Vypnout smí i AI povelem, zapnout jen uživatel.
+- **Časované změny od AI:** řádky `# plan: <kdy>;<entity_id>;<hodnota>;<popis>` v `pro_mar/zmena.csv` → jednorázové plány v Scheduleru (štítek `ai`, po splnění se smažou). Nová karta **Naplánováno AI** nahoře v okně Plánovač, seznam v podokně a v okně Topí AI. **Vrátit zpět** zruší i plány poslední změny. Bez Scheduleru se plán nezaloží a správce dostane důvod.
+- **Povely z úložiště** (`pro_mar/povel.json`): pošli data, vrátit zpět, vypnout Topí AI, zapnout/vypnout živé sledování. Každý povel jednou, výsledek v `od_mar/potvrzeni.json`.
+- **Živé sledování** (`switch.mar_ai_sledovani`): á 30 s aktuální hodnoty do větve `live` úložiště; zapíná a vypíná uživatel (nebo povel), pojistka 60 min, po konci se větev smaže.
+- **Denní data z 18:00 jako poslední export ve Statistice** – jdou rovnou otevřít prohlížečem dat (ukládá se i bez internetu).
+
+### Změněno (0.18.0b40)
+- **Dovolená:** hláška rozlišuje **naplánovaná** (zatím se nic nemění, s časem začátku) a **běží**.
+- **Okno Topí AI:** lišta ukazuje „● topí / ○ jen čte“, režim, sledování a **Otevřít ›**; pod oknem řádek „Topí AI – zprávy, historie, napsat“.
+
 ### Přidáno (0.18.0b39)
 - **Topí AI – rozhovor (etapa 3).** V podokně Topí AI pole **Zpráva** (`text.mar_ai_zprava_pro`, do 255 znaků) a **Poslat zprávu** (`button.mar_ai_poslat`). MaR ze zprávy založí v úložišti Issue (štítek `uzivatel`) se stavem topení a zmínkou správce; zpráva se hned ukáže v okně („Vy“). Když v okně visí otázka AI (do 48 h), další zpráva se k ní připojí jako odpověď (komentář). Otázky AI (`pro_mar/zprava.json` typu `otazka`) MaR zakládá jako Issue (`otazka`). Komentáře správce v Issue se do 2 minut ukážou v okně jako „Správce“; vlastní zápisy MaR nesou skrytou značku a do okna se nevrací. Bez spojení zprávy čekají ve frontě. Správce dostává upozornění e-mailem (GitHub „Include your own updates“ – MaR píše jeho tokenem).
 - **Hlídač:** mimo denní kontrolu MaR upozorní správce (Issue `hlidac`, opakování nejvýš 1× za 6 h jako komentář) při poruše TČ (2 min), výpadku komunikace s Acondem (15 min), nedoběhnutém cyklu MaR (15 min), místnosti o 1,5 °C pod cílem 2 h bez růstu, kompresoru stojícím 2 h v mrazu při chladné místnosti (ne při Bez MaR, pauze Zebry, mimo okno Den/noc, útlumu ani VYP) a zpátečce 2 °C nad stropem 10 min (mimo TUV a odmraz). Uživatel to vidí v okně („MaR upozornil správce: …“). Jen se zapnutým Topí AI.
