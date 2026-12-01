@@ -2475,6 +2475,29 @@
           entity_id: button.mar_export
     - type: markdown
       content: '{% set u = state_attr(''sensor.mar_export'',''url'') %}{% if states(''sensor.mar_export'') == ''probíhá'' %}Export běží…{% elif u %}<a href="{{ u }}" target="_blank" rel="noreferrer">Stáhnout CSV</a> · {{ state_attr(''sensor.mar_export'',''delka'') }}, {{ state_attr(''sensor.mar_export'',''radku'') }} řádků{% elif state_attr(''sensor.mar_export'',''chyba'') %}Export selhal: {{ state_attr(''sensor.mar_export'',''chyba'') }}{% else %}Zatím žádný export.{% endif %}<br><a href="/mar-prirucka/prohlizec.html{% if u %}?csv={{ u | urlencode }}{% endif %}" target="_blank" rel="noreferrer">Otevřít v prohlížeči dat</a> – průběhy, souhrn a tabulka po dnech'
+    - type: markdown
+      content: '### Topí AI – odesílání dat
+
+
+        Když je v **Konfigurovat → Topí AI** vyplněné úložiště, MaR každý den v 18:00 odešle data za 24 h, nastavení, AI kontext a varování MaR a Aconda do soukromého úložiště správce. Nic jiného z HA se neodesílá. Tlačítkem pošleš data hned.
+
+        '
+    - type: entities
+      entities:
+      - entity: sensor.mar_ai_stav
+        name: Poslední odeslání
+      - type: attribute
+        entity: sensor.mar_ai_stav
+        attribute: vysledek
+        name: Výsledek
+    - type: button
+      name: Odeslat data teď
+      icon: mdi:cloud-upload-outline
+      tap_action:
+        action: perform-action
+        perform_action: button.press
+        target:
+          entity_id: button.mar_ai_odeslat
   - type: grid
     column_span: 2
     cards:
@@ -3877,6 +3900,13 @@
         suffix: °C
     - type: markdown
       content: <small>Volba drží sekundární čerpadlo v chodu – termostat Acondu ho vypíná až o 0,3 °C nad požadovanou. MaR zapíše do Acondu o 1 °C víc, ale všude v MaR uvidíš a nastavuješ svou teplotu. V aplikaci Acond, na panelu TČ a v integraci Acond je o 1 °C víc – tam nastavuj o stupeň víc. Pod Bez MaR se teplota vrátí.</small>
+    - type: entities
+      entities:
+      - entity: number.mar_strop_zpatecky
+        name: Strop zpátečky
+        icon: mdi:thermometer-chevron-up
+    - type: markdown
+      content: <small>Nejvyšší zpátečka, kterou MaR do Acondu kdy zapíše (křivka, R-Ekviterma, BOOST, FVE topení). Podlaha nízko (40), radiátory podle potřeby výš. Rozsah 40–60 °C.</small>
     - type: markdown
       content: Ekvitermu (křivku, korekci na místnost, okna průměrování a Profily) nastavíš v okně **Ekviterma**.
   - type: grid

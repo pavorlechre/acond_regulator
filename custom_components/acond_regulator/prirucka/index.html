@@ -188,6 +188,7 @@
       </ol>
     </li>
     <li><a href="#nacteni">Načtení nastavení ze souboru</a></li>
+    <li><a href="#topi-ai">Topí AI – odesílání dat</a></li>
     <li><a href="#ekviterma">Ekviterma</a>
       <ol>
         <li><a href="#ekviterma-k-cemu">K čemu to je</a></li>
@@ -447,7 +448,7 @@
     <h3>Okno Nastavení</h3>
     <p>Programy se zapínají tlačítky na schématu, ale jejich čísla se nastavují tady. Všechno je vidět pořád, i když program zrovna neběží, takže si ho můžeš připravit předem a pak jen zapnout.</p>
     <ul>
-      <li><strong>Nahoře</strong> je požadovaná teplota místnosti a teplé vody (tlačítky − a +) a slider otáček kompresoru. Vedle něj je odkaz na tuhle příručku. Pod nimi volba <a href="#sekundar-plus1">Sekundární čerpadlo +1 °C</a>.</li>
+      <li><strong>Nahoře</strong> je požadovaná teplota místnosti a teplé vody (tlačítky − a +) a slider otáček kompresoru. Vedle něj je odkaz na tuhle příručku. Pod nimi volba <a href="#sekundar-plus1">Sekundární čerpadlo +1 °C</a> a <a href="#strop-zpatecky">Strop zpátečky</a>.</li>
       <li><strong>Časové programy:</strong> intervaly Zebry, okna Den/noc, okna Okna ± s posunem teploty a interval a cíle Dovolené. Další okno se ukáže, až je vyplněné předchozí.</li>
       <li><strong>FVE TUV a FVE topení:</strong> prahy a meze obou programů na přebytky. Ukazuje se jen ta větev, která odpovídá tomu, jestli máš baterii.</li>
     </ul>
@@ -459,6 +460,14 @@
       <li>Platí ve všech strategiích kromě Bez MaR. Přepnutím na Bez MaR, vypnutím volby nebo odchodem z Typu regulace Standard se teplota v Acondu vrátí. Restart Home Assistanta posun nezdvojí.</li>
       <li>Během Dovolené volbu přepínat nejde.</li>
       <li>Když Home Assistant spadne nebo MaR odinstaluješ, zůstane v Acondu teplota o 1 °C vyšší. Je to neškodné, jen si ji pak srovnej.</li>
+    </ul>
+    <h4 id="strop-zpatecky">Strop zpátečky</h4>
+    <p>Nejvyšší teplota zpátečky, kterou MaR kdy zapíše do Acondu — platí pro křivku Ekvitermy, R-Ekvitermu, BOOST i FVE topení. Rozsah <strong>40–60 °C, výchozí 40 °C</strong>.</p>
+    <ul>
+      <li><strong>Podlahové topení</strong> nech na 40 °C (chrání podlahu a potěr).</li>
+      <li><strong>Radiátory</strong> v mrazu potřebují víc — nastav podle toho, kolik soustava a čerpadlo snesou (třeba 50 °C).</li>
+      <li>Body křivky jde zadat až do 60 °C, do čerpadla se ale zapíše nejvýš strop. R-Ekviterma brzdí už 1 °C pod stropem.</li>
+      <li><strong>Po aktualizaci z verze s pevným stropem 45 °C zkontroluj tuhle hodnotu</strong> — nová výchozí je 40 °C.</li>
     </ul>
     <p><strong>Ekvitermu tu nenajdeš.</strong> Křivka, korekce na místnost, okna průměrování i uložení a načtení nastavení (Profily) jsou v okně <a href="#ekviterma">Ekviterma</a>.</p>
     <p>Šipkou vlevo nahoře se vrátíš na schéma.</p>
@@ -820,6 +829,34 @@ select.mar_strategie;Ekviterma;Strategie
 switch.mar_zebra;zapnuto;Zebra</pre>
     <p>Přepínače: <em>zapnuto / vypnuto</em>, desetinná čárka i tečka, časy <em>6:00</em>. Ve stejném formátu je i záloha.</p>
     <p class="nahoru"><a href="#obsah">&#8593; Celkový obsah</a></p>
+  </section>
+</section>
+
+<section class="kapitola" id="topi-ai">
+  <h2>Topí AI – odesílání dat</h2>
+  <p class="lede">Správce (Pavel) a jeho AI pomocník mohou tvoje topení pravidelně kontrolovat a ladit. K tomu MaR každý večer pošle data o topení do soukromého úložiště správce. <strong>Odesílá se jen MaR</strong> — nic jiného z Home Assistantu.</p>
+
+  <section id="topi-ai-co">
+    <h3>Co se odesílá</h3>
+    <ul>
+      <li>Každý den v <strong>18:00</strong> data za posledních 24 hodin po minutách (stejná jako <a href="#statistika-export">Export statistiky</a>: teploty, zpátečka, otáčky, výkon, TUV, odmrazy, strategie).</li>
+      <li>Současné nastavení MaR a Aconda (ve formátu <a href="#nacteni">Načtení nastavení</a>).</li>
+      <li>AI kontext „jen acond“ (entity, automatizace a skripty, které se týkají Aconda a MaR).</li>
+      <li>Varování a chyby MaR a Aconda z logu za 24 hodin.</li>
+    </ul>
+    <p>Kamery, osoby, polohy ani jiná zařízení se <strong>neodesílají</strong>. Když odeslání nevyjde (výpadek internetu, GitHub), regulace jede dál beze změny a MaR to zkusí znovu za 15 minut.</p>
+  </section>
+
+  <section id="topi-ai-jak">
+    <h3>Jak zapnout</h3>
+    <ol>
+      <li>Od správce dostaneš <strong>název úložiště</strong> a <strong>token</strong> (dlouhý kód).</li>
+      <li>Nastavení → Zařízení a služby → Acond Regulator (MaR) → <strong>Konfigurovat → Topí AI – odesílání dat</strong>.</li>
+      <li>Zapni <strong>Odesílat data</strong>, vyplň úložiště a token a potvrď. MaR hned vyzkouší spojení; když nevyjde, napíše proč.</li>
+      <li>Token se pak už nikde nezobrazuje. Při další úpravě nech pole prázdné a uložený zůstane.</li>
+    </ol>
+    <span class="cesta">Nastavení → Zařízení a služby → Acond Regulator (MaR) → Konfigurovat → Topí AI – odesílání dat</span>
+    <p>Stav posledního odeslání a tlačítko <strong>Odeslat data teď</strong> jsou ve Statistice v okně Export, pod exportem dat. Hláška „token neplatí“ znamená, že je potřeba nový token od správce.</p>
   </section>
 </section>
 
