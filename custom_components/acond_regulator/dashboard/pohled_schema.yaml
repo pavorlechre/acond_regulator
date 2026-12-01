@@ -1316,5 +1316,36 @@
           left: 73.000%
           width: 15.000%
           cursor: pointer
+    - type: picture-entity
+      entity: image.mar_topi_ai
+      show_state: false
+      show_name: false
+      tap_action:
+        action: navigate
+        navigation_path: /acond-dashboard/mar_topi_ai
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.mar_ai_zprava
+        state: navrh
+      card:
+        type: horizontal-stack
+        cards:
+        - type: button
+          name: Použít návrh
+          icon: mdi:check-circle-outline
+          tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_pouzit
+        - type: button
+          name: Zahodit
+          icon: mdi:close-circle-outline
+          tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_zahodit
     grid_options:
       columns: full

@@ -3826,6 +3826,37 @@
           left: 73.000%
           width: 15.000%
           cursor: pointer
+    - type: picture-entity
+      entity: image.mar_topi_ai
+      show_state: false
+      show_name: false
+      tap_action:
+        action: navigate
+        navigation_path: /acond-dashboard/mar_topi_ai
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.mar_ai_zprava
+        state: navrh
+      card:
+        type: horizontal-stack
+        cards:
+        - type: button
+          name: Použít návrh
+          icon: mdi:check-circle-outline
+          tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_pouzit
+        - type: button
+          name: Zahodit
+          icon: mdi:close-circle-outline
+          tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_zahodit
     - type: button
       name: Průběh za 24 h
       icon: mdi:chart-line
@@ -3837,6 +3868,105 @@
         navigation_path: /acond-dashboard/mar_prubeh
   subview: true
   back_path: /acond-dashboard/mar_rezimy
+- type: sections
+  title: Topí AI
+  path: mar_topi_ai
+  icon: mdi:robot-outline
+  max_columns: 2
+  subview: true
+  sections:
+  - type: grid
+    cards:
+    - type: markdown
+      content: '## Topí AI
+
+
+        Správce a jeho AI pomocník kontrolují tvoje topení podle dat, která MaR každý večer v 18:00 odesílá (jen MaR – nic jiného z Home Assistantu). Zprávy, návrhy změn a oznámení správce se ukazují v okně pod Schématem.
+
+        '
+    - type: picture-entity
+      entity: image.mar_topi_ai
+      show_state: false
+      show_name: false
+      tap_action:
+        action: none
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.mar_ai_zprava
+        state: navrh
+      card:
+        type: horizontal-stack
+        cards:
+        - type: button
+          name: Použít návrh
+          icon: mdi:check-circle-outline
+          tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_pouzit
+        - type: button
+          name: Zahodit
+          icon: mdi:close-circle-outline
+          tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_zahodit
+    - type: markdown
+      content: '### Celá zpráva
+
+
+        {% set z = state_attr(''sensor.mar_ai_zprava'',''aktualni'') %}{% if z %}**{{ z.od or ''AI'' }}**{% if z.cas %} · {{ as_timestamp(z.cas) | timestamp_custom(''%-d. %-m. %H:%M'') }}{% endif %}
+
+
+        {{ z.text }}{% else %}Zatím žádná zpráva.{% endif %}'
+    - type: entities
+      entities:
+      - entity: switch.mar_ai_hned
+        name: Použít změny hned (vypnuto = na tlačítko)
+        icon: mdi:robot-outline
+      - entity: sensor.mar_ai_stav
+        name: Poslední odeslání dat
+      - type: attribute
+        entity: sensor.mar_ai_stav
+        attribute: vysledek
+        name: Výsledek
+    - type: button
+      name: Odeslat data teď
+      icon: mdi:cloud-upload-outline
+      tap_action:
+        action: perform-action
+        perform_action: button.press
+        target:
+          entity_id: button.mar_ai_odeslat
+    - type: button
+      name: Vrátit zpět poslední změnu
+      icon: mdi:undo-variant
+      tap_action:
+        action: perform-action
+        perform_action: button.press
+        target:
+          entity_id: button.mar_ai_vratit
+        confirmation:
+          text: Vrátit nastavení do stavu před poslední změnou (i ruční načtení ze souboru)?
+  - type: grid
+    cards:
+    - type: markdown
+      content: '### Historie
+
+
+        {% set h = state_attr(''sensor.mar_ai_zprava'',''historie'') or [] %}{% for z in h %}**{{ as_timestamp(z.cas) | timestamp_custom(''%-d. %-m. %H:%M'') }} · {{ z.od }}** – {{ z.text }}
+
+        {% else %}Zatím prázdná.{% endfor %}'
+    - type: button
+      name: Příručka
+      show_name: true
+      icon: mdi:help-circle-outline
+      tap_action:
+        action: url
+        url_path: /mar-prirucka/index.html#topi-ai
 - type: sections
   title: Nastavení
   path: mar_nastaveni
