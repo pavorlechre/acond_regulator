@@ -6,6 +6,13 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Opraveno (0.18.0b41)
+- **Vrátit zpět po změně jen z plánů vracelo starší zálohu.** Když poslední změna od AI obsahovala jen časované plány (nic se hned nenastavilo), Vrátit zpět plány smazalo, ale pak načetlo zálohu z *předchozí* změny – třeba by zrušilo naplánovanou Dovolenou. Nově Vrátit zpět vrací jen poslední použitou změnu: zruší její plány a zálohu načte jen tehdy, když se při ní něco nastavovalo. Podruhé už nic staršího nevrací. Okno napíše, co přesně vrátilo.
+- Plány ručně smazané v Plánovači zmizí i z „Naplánováno“ v okně Topí AI.
+
+### Změněno (0.18.0b41)
+- **Plány AI v Plánovači:** čitelný název podle obsahu („AI · TUV 50 °C (vnoučata) · so 5. 12.“ místo „AI 2026-12-01-z3 1“), v plánu jen skutečný den místo „denně“, nadpis karty „Naplánováno AI – po splnění se smažou samy“.
+
 ### Přidáno (0.18.0b40)
 - **Hlavní přepínač Topí AI** (`switch.mar_topi_ai`) – dlaždice nad oknem Topí AI (Pohled i Schéma), v Nastavení a nahoře v podokně. Zapnuto = AI smí měnit nastavení a plánovat („topí“); vypnuto = jen čteme: data, zprávy a hlídač běží dál, ale příchozí změna se jen oznámí a odmítne, čekající návrh se zruší a AI plány se vypnou. **Výchozí vypnuto – po aktualizaci ho zapni.** Vypnout smí i AI povelem, zapnout jen uživatel.
 - **Časované změny od AI:** řádky `# plan: <kdy>;<entity_id>;<hodnota>;<popis>` v `pro_mar/zmena.csv` → jednorázové plány v Scheduleru (štítek `ai`, po splnění se smažou). Nová karta **Naplánováno AI** nahoře v okně Plánovač, seznam v podokně a v okně Topí AI. **Vrátit zpět** zruší i plány poslední změny. Bez Scheduleru se plán nezaloží a správce dostane důvod.
