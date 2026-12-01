@@ -94,7 +94,6 @@ from .const import (
     ACOND_TARGET,
     BOOST,
     DOMAIN,
-    MAX_RETURN,
     R_DOTAP,
     R_HONICKA_REZERVA,
     R_DRZ_RUST,
@@ -496,7 +495,7 @@ class RadiatoryController:
             if self._tuv_konec == now:
                 # zpátečkou teče zbytek z bojleru -> žádaná na maximum (Standard by
                 # jinak vypnul na zpátečka ≥ žádaná + 2), pak honička dolů za vodou
-                await self._write_target(self._clamp(MAX_RETURN))
+                await self._write_target(self._clamp(self.coordinator.strop_zp))
             else:
                 await self._write_target(self._clamp(max(krivka, ret + R_NAVNADA)) if dot
                                          else self._clamp(krivka))
@@ -554,7 +553,7 @@ class RadiatoryController:
             self.duvod = "po TUV"
             self._navnada = None
             self._honicka = None
-            await self._write_target(self._clamp(MAX_RETURN))
+            await self._write_target(self._clamp(self.coordinator.strop_zp))
             return
 
         # --- nasazení po odmrazu / TUV: aspoň průměr běhu za 90 min + krok ---
@@ -589,7 +588,7 @@ class RadiatoryController:
         tvrda = []
         if self._zp_brzda:
             tvrda.append("zpátečka na křivce")
-        if ret >= MAX_RETURN - 1:
+        if ret >= self.coordinator.strop_zp - 1:
             tvrda.append("strop zpátečky")
         # místnost: v souvislém topení na cíli strop DRŽ (brzda přímo na cíli dělala strop –
         # dům žil o 0,1 pod), tvrdě brzdi od cíl + R_MIST_NAD. Na cíli brzdi postaru v
@@ -669,7 +668,7 @@ class RadiatoryController:
     def _clamp(self, v: float) -> float:
         lo = self._attr(ACOND_TARGET, "min")
         hi = self._attr(ACOND_TARGET, "max")
-        v = min(v, MAX_RETURN)
+        v = min(v, self.coordinator.strop_zp)
         if hi is not None:
             v = min(v, hi)
         if lo is not None:

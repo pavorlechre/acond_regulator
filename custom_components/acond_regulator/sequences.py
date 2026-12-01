@@ -35,7 +35,6 @@ from .const import (
     DOBEH_MAX_S,
     DWELL_S,
     HP_LIMIT,
-    MAX_RETURN,
     OFFMODE_DEFAULT,
     OFFMODE_LETO,
     OFFMODE_PZ,
@@ -223,7 +222,7 @@ class SequenceRunner:
         return rf if rf is not None else t_orig
 
     def _boost_value(self, t_orig: float) -> float:
-        """Boost ořezaný na horní mez registru 40008 (a bezpečnostní MAX_RETURN)."""
+        """Boost ořezaný na horní mez registru 40008 (a strop zpátečky uživatele)."""
         target = t_orig + BOOST
         st = self.hass.states.get(ACOND_TARGET)
         if st is not None:
@@ -231,7 +230,7 @@ class SequenceRunner:
                 target = min(target, float(st.attributes.get("max")))
             except (ValueError, TypeError):
                 pass
-        return min(target, MAX_RETURN)
+        return min(target, self.coordinator.strop_zp)
 
     async def _try_rollback(self) -> None:
         """Best-effort vrácení 40008 po pádu/přerušení kamene (dřív jen slib

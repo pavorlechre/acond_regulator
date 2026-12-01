@@ -46,7 +46,7 @@ from .const import (
     DEFAULT_PAST_HOURS,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
-    MAX_RETURN,
+    STROP_ZP_DEFAULT,
     METNO_URL,
     MIN_RETURN,
     OPEN_METEO_URL,
@@ -94,6 +94,7 @@ class MarCoordinator(DataUpdateCoordinator[RegulatorResult]):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.entry = entry
+        self.strop_zp: float = STROP_ZP_DEFAULT
         super().__init__(
             hass,
             _LOGGER,
@@ -447,7 +448,11 @@ class MarCoordinator(DataUpdateCoordinator[RegulatorResult]):
         return round(self.coef * (room_set - room_act), 2)
 
     def _clamp(self, value: float) -> float:
-        return round(max(MIN_RETURN, min(MAX_RETURN, value)), 1)
+        return round(max(MIN_RETURN, min(self.strop_zp, value)), 1)
+
+    def set_strop_zp(self, value: float) -> None:
+        """Strop zpátečky (number.mar_strop_zpatecky) – ořezává každý zápis 40008."""
+        self.strop_zp = float(value)
 
     def _is_summer(self) -> bool:
         st = self.hass.states.get(ACOND_SUMMER)

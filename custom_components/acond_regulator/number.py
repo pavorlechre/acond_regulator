@@ -33,7 +33,8 @@ from .const import (
     DEFAULT_FUTURE_HOURS,
     DEFAULT_PAST_HOURS,
     DOMAIN,
-    MAX_RETURN,
+    CURVE_Y_MAX,
+    STROP_ZP_DEFAULT, STROP_ZP_KEY, STROP_ZP_MAX, STROP_ZP_MIN, STROP_ZP_STEP,
     MIN_RETURN,
     NUMBER_COEF,
     NUMBER_FUTURE_HOURS,
@@ -117,6 +118,7 @@ async def async_setup_entry(
         HoursNumber(coordinator, entry, NUMBER_FUTURE_HOURS, "Hodiny předpověď",
                     DEFAULT_FUTURE_HOURS, min_value=0, max_value=48),
         CoefNumber(coordinator, entry),
+        StropZpNumber(coordinator, entry),          # -> number.mar_strop_zpatecky
         ZebraIntervalNumber(zebra, entry, NUMBER_ZEBRA_HEAT, "Zebra topení",
                             ZEBRA_DEFAULT_HEAT, zebra.set_heat),
         ZebraIntervalNumber(zebra, entry, NUMBER_ZEBRA_PAUSE, "Zebra pauza",
@@ -378,7 +380,7 @@ class CurvePointNumber(_BaseNumber):
     """Y (zpátečka) jednoho bodu křivky při pevné venkovní teplotě."""
 
     _attr_native_min_value = MIN_RETURN
-    _attr_native_max_value = MAX_RETURN
+    _attr_native_max_value = CURVE_Y_MAX   # zápis stejně ořízne strop zpátečky
     _attr_native_step = 0.1
     _attr_native_unit_of_measurement = "°C"
 
@@ -388,6 +390,26 @@ class CurvePointNumber(_BaseNumber):
 
     def _push(self) -> None:
         self.coordinator.set_curve_point(self._index, float(self._attr_native_value))
+
+
+class StropZpNumber(_BaseNumber):
+    """Strop zpátečky (Pavle 1. 12. 2026): 40–60 °C, výchozí 40. Ořezává každý zápis
+    žádané zpátečky – křivku, R-Ekvitermu, BOOST, FVE topení. -> number.mar_strop_zpatecky"""
+
+    _attr_native_min_value = STROP_ZP_MIN
+    _attr_native_max_value = STROP_ZP_MAX
+    _attr_native_step = STROP_ZP_STEP
+    _attr_native_unit_of_measurement = "°C"
+    _attr_icon = "mdi:thermometer-chevron-up"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator, entry, STROP_ZP_KEY, "Strop zpatecky", STROP_ZP_DEFAULT)
+
+    def _push(self) -> None:
+        v = float(self._attr_native_value)
+        v = max(STROP_ZP_MIN, min(STROP_ZP_MAX, v))
+        self._attr_native_value = v
+        self.coordinator.set_strop_zp(v)
 
 
 class ZebraIntervalNumber(RestoreNumber):

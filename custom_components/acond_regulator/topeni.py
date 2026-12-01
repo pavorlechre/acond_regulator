@@ -128,7 +128,6 @@ from .const import (
     ACOND_SUMMER,
     ACOND_TARGET,
     DOMAIN,
-    MAX_RETURN,
     MIN_RETURN,
     POKOJOVKA_CLAIM_TOPENI,
     STRATEGY_MINIMUM,
@@ -1116,7 +1115,7 @@ class TopeniController:
         # v nejhorším návnada zmizí a topí se prostě ekvitermně).
         target = min(base + self.navnada, self.max_zp)
         target = max(target, base)
-        target = round(min(target, MAX_RETURN), 1)
+        target = round(min(target, self.coordinator.strop_zp), 1)
         target = max(target, MIN_RETURN)
         self.coordinator.topeni_target = target
         # zápis-při-změně proti readbacku 30008 (jako coordinator/minimum)

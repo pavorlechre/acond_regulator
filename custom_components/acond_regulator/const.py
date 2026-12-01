@@ -378,7 +378,15 @@ CURVE_LABELS = ["−15 °C", "−5 °C", "0 °C", "+5 °C", "+15 °C"]
 DEFAULT_COEF = 1.0                  # násobič korekce na teplotu místnosti (0–6, 0 = vypnuto)
 
 MIN_RETURN = 20.0                   # bezpečnostní clamp zápisu
-MAX_RETURN = 45.0
+MAX_RETURN = 45.0                   # dřívější pevný strop (už se nepoužívá, viz STROP_ZP_*)
+# Strop zpátečky – uživatelské nastavení (number.mar_strop_zpatecky), Pavle 1. 12. 2026:
+# rozsah 40–60 °C, výchozí 40. Ořezává KAŽDÝ zápis žádané zpátečky (40008).
+STROP_ZP_KEY = "strop_zpatecky"
+STROP_ZP_MIN = 40.0
+STROP_ZP_MAX = 60.0
+STROP_ZP_STEP = 1.0
+STROP_ZP_DEFAULT = 40.0
+CURVE_Y_MAX = 60.0                    # max bodu křivky (zápis stejně ořízne strop)
 
 # --- Předpovědní zdroje (oba bez klíče, bez zásahu uživatele) --------------
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
