@@ -1148,6 +1148,9 @@ TOPI_AI_OZNAMENI_URL = (
 )
 TOPI_AI_HISTORIE = 50                       # kolik zpráv drží okno (zbytek je v repu)
 TOPI_AI_NASTAVENO_DNI = 3                   # jak dlouho ukazovat „Nastaveno AI“ ve Stavu regulace
+# etapa 4 (Pavle 1. 12. 2026): živé sledování – zapíná/vypíná uživatel, pojistka 60 min
+TOPI_AI_SLEDOVANI_MIN = 60
+TOPI_AI_SLEDOVANI_S = 30
 
 
 def signal_topi_ai_updated(entry_id: str) -> str:

@@ -94,7 +94,8 @@ def _hlavicka(z: dict, na_mistni: Callable) -> str:
 
 
 def vykresli(nahore: dict | None, dole: dict | None, rezim: str,
-             na_mistni: Callable[[str | None], object]) -> bytes:
+             na_mistni: Callable[[str | None], object], topi: bool = True,
+             plany: list[str] | None = None) -> bytes:
     m = MERITKO
     W, H = SIRKA * m, VYSKA * m
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -104,8 +105,16 @@ def vykresli(nahore: dict | None, dole: dict | None, rezim: str,
     # lišta
     lh = 56 * m
     d.rounded_rectangle((pad, 0, W - 1, lh), 14 * m, fill=C_LISTA)
-    d.text((22 * m, lh / 2), "Topí AI ›", font=_font(26 * m, True), fill=C_LISTA_TEXT, anchor="lm")
-    d.text((W - 22 * m, lh / 2), rezim, font=_font(20 * m), fill=C_LISTA_TLUM, anchor="rm")
+    tecka = (34, 197, 94) if topi else (148, 163, 184)
+    r0 = 8 * m
+    d.ellipse((22 * m, lh / 2 - r0, 22 * m + 2 * r0, lh / 2 + r0), fill=tecka)
+    d.text((22 * m + 2 * r0 + 12 * m, lh / 2), "Topí AI", font=_font(26 * m, True),
+           fill=C_LISTA_TEXT, anchor="lm")
+    otevrit = "Otevřít ›"
+    f_ot = _font(20 * m, True)
+    d.text((W - 22 * m, lh / 2), otevrit, font=f_ot, fill=C_LISTA_TEXT, anchor="rm")
+    x_rez = W - 22 * m - d.textlength(otevrit, font=f_ot) - 24 * m
+    d.text((x_rez, lh / 2), rezim, font=_font(19 * m), fill=C_LISTA_TLUM, anchor="rm")
     y = lh + 10 * m
 
     def ramecek(z: dict, y0: int, velky: bool, vyska: int) -> bool:
@@ -133,6 +142,8 @@ def vykresli(nahore: dict | None, dole: dict | None, rezim: str,
         if velky:
             if z.get("typ") == "navrh":
                 pozn = "Použít / Zahodit – tlačítka pod oknem"
+            elif plany:
+                pozn = "Naplánováno: " + " · ".join(plany)
             elif zkraceno:
                 pozn = "Celá zpráva v Topí AI ›"
             else:

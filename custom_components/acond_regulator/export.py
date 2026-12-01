@@ -159,6 +159,33 @@ class ExportManager:
         return await get_instance(self.hass).async_add_executor_job(
             _csv_text, start, konec, zdroje, hist, hist_a)
 
+    async def async_ulozit(self, text: str, radku: int, start, konec, popis: str) -> None:
+        """Topí AI: hotové CSV (denní balík) uložit jako běžný export → poslední export
+        ve Statistice a v prohlížeči dat. Stejný úklid (posledních EXPORT_KEEP)."""
+        directory = self.hass.config.path("www", EXPORT_SUBDIR)
+        stamp = dt_util.now().strftime("%Y%m%d-%H%M")
+        name = f"mar_{stamp}_1d_ai_{secrets.token_hex(3)}.csv"
+        await self.hass.async_add_executor_job(_zapis_text, directory, name, text)
+        self.vysledek = {
+            "url": f"/local/{EXPORT_SUBDIR}/{name}",
+            "soubor": name,
+            "radku": radku,
+            "od": dt_util.as_local(start).isoformat(timespec="minutes"),
+            "do": dt_util.as_local(konec).isoformat(timespec="minutes"),
+            "delka": popis,
+            "cas": dt_util.now().isoformat(timespec="seconds"),
+        }
+        self._notify()
+
+    def aktualni_radek(self) -> dict:
+        """Současné hodnoty sloupců exportu (živé sledování Topí AI)."""
+        out = {}
+        for nazev, z, prevod in _SLOUPCE:
+            eid, attr = self._eid(z)
+            st = self.hass.states.get(eid) if eid else None
+            out[nazev] = _hodnota(st, attr, prevod)
+        return out
+
     async def _export(self) -> None:
         dni = EXPORT_DELKY.get(self.delka, 1)
         konec = dt_util.utcnow().replace(second=0, microsecond=0)
@@ -241,6 +268,11 @@ def _csv_text(start, konec, zdroje, hist, hist_a) -> tuple[str, int]:
 
 def _zapis_csv(directory, name, start, konec, zdroje, hist, hist_a) -> int:
     text, radku = _csv_text(start, konec, zdroje, hist, hist_a)
+    _zapis_text(directory, name, text)
+    return radku
+
+
+def _zapis_text(directory, name, text) -> None:
     os.makedirs(directory, exist_ok=True)
     cesta = os.path.join(directory, name)
     with open(cesta, "w", encoding="utf-8-sig", newline="") as f:
@@ -255,4 +287,4 @@ def _zapis_csv(directory, name, start, konec, zdroje, hist, hist_a) -> int:
             os.remove(os.path.join(directory, n))
         except OSError:
             pass
-    return radku
+    return None

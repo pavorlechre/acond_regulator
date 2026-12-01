@@ -1199,4 +1199,7 @@ class TopiAiZpravaSensor(SensorEntity):
             "navrh": self._ai.st.get("navrh") is not None,
             "hned": self._ai.hned,
             "zapnuto": self._ai.zapnuto,
+            "topi": self._ai.topi,
+            "sledovani_do": self._ai.st.get("sledovani_do"),
+            "naplanovano": self._ai.naplanovano(),
         }

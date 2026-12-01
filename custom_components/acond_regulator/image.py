@@ -1286,8 +1286,20 @@ class TopiAiImage(ImageEntity):
 
     def _stav(self):
         nahore, dole = self._ai.okno()
-        rezim = "Použít hned ●" if self._ai.hned else "Na tlačítko ○"
-        return nahore, dole, rezim
+        if self._ai.topi:
+            rezim = "topí · " + ("hned" if self._ai.hned else "na tlačítko")
+        else:
+            rezim = "jen čte"
+        do = self._na_mistni(self._ai.st.get("sledovani_do"))
+        if do is not None:
+            rezim += f" · sledování do {do:%H:%M}"
+        plany = []
+        for p in self._ai.naplanovano()[:3]:
+            t = self._na_mistni(p["kdy"])
+            if t is not None:
+                plany.append(f"{t:%H:%M} {p['popis']}" if t.date() == dt_util.now().date()
+                             else f"{t.day}. {t.month}. {t:%H:%M} {p['popis']}")
+        return nahore, dole, rezim, self._ai.topi, plany
 
     @callback
     def _zmena(self) -> None:
@@ -1309,7 +1321,7 @@ class TopiAiImage(ImageEntity):
 
     async def async_image(self) -> bytes | None:
         if self._png is None:
-            nahore, dole, rezim = self._stav()
+            nahore, dole, rezim, topi, plany = self._stav()
             self._png = await self.hass.async_add_executor_job(
-                vykresli_topi_ai, nahore, dole, rezim, self._na_mistni)
+                vykresli_topi_ai, nahore, dole, rezim, self._na_mistni, topi, plany)
         return self._png

@@ -69,6 +69,8 @@ async def async_setup_entry(
             SekundarPlus1Switch(data["pokojovka"], data["dovolena"], entry),
             RadiatorySwitch(data["radiatory"], entry),
             TopiAiHnedSwitch(data["topi_ai"], entry),      # -> switch.mar_ai_hned
+            TopiAiHlavniSwitch(data["topi_ai"], entry),    # -> switch.mar_topi_ai
+            TopiAiSledovaniSwitch(data["topi_ai"], entry), # -> switch.mar_ai_sledovani
         ]
     )
 
@@ -768,3 +770,53 @@ class TopiAiHnedSwitch(SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._ai.async_set_hned(False)
+
+
+
+class TopiAiHlavniSwitch(TopiAiHnedSwitch):
+    """Hlavní přepínač Topí AI (Pavle 1. 12. 2026): zapnuto = AI smí měnit nastavení
+    (topíme), vypnuto = jen čteme (data, zprávy a hlídač běží dál). Výchozí vypnuto;
+    vypnout smí i povel AI, zapnout jen uživatel. -> switch.mar_topi_ai"""
+
+    _attr_name = "Topi ai"
+    _attr_icon = "mdi:robot-happy-outline"
+
+    def __init__(self, topi_ai, entry: ConfigEntry) -> None:
+        super().__init__(topi_ai, entry)
+        self._attr_unique_id = f"{entry.entry_id}_topi_ai_hlavni"
+
+    @property
+    def is_on(self) -> bool:
+        return self._ai.topi
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._ai.async_set_topi(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._ai.async_set_topi(False)
+
+
+class TopiAiSledovaniSwitch(TopiAiHnedSwitch):
+    """Živé sledování: á 30 s stav do větve `live` v úložišti; zapíná a vypíná uživatel
+    (nebo povel), pojistka 60 min. -> switch.mar_ai_sledovani"""
+
+    _attr_name = "Ai sledovani"
+    _attr_icon = "mdi:eye-outline"
+
+    def __init__(self, topi_ai, entry: ConfigEntry) -> None:
+        super().__init__(topi_ai, entry)
+        self._attr_unique_id = f"{entry.entry_id}_ai_sledovani"
+
+    @property
+    def is_on(self) -> bool:
+        return self._ai.sledovani
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"do": self._ai.st.get("sledovani_do")}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._ai.async_set_sledovani(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._ai.async_set_sledovani(False)
