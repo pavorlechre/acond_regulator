@@ -3910,33 +3910,53 @@ views:
         entity: sensor.mar_ai_zprava
         state: navrh
       card:
-        type: horizontal-stack
+        type: grid
+        columns: 2
+        square: false
         cards:
-        - type: button
+        - type: tile
+          entity: button.mar_ai_pouzit
           name: Použít návrh
           icon: mdi:check-circle-outline
+          color: green
+          hide_state: true
+          vertical: false
           tap_action:
             action: perform-action
             perform_action: button.press
             target:
               entity_id: button.mar_ai_pouzit
-        - type: button
+          icon_tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_pouzit
+        - type: tile
+          entity: button.mar_ai_zahodit
           name: Zahodit
           icon: mdi:close-circle-outline
+          color: grey
+          hide_state: true
+          vertical: false
           tap_action:
             action: perform-action
             perform_action: button.press
             target:
               entity_id: button.mar_ai_zahodit
-    - type: button
-      name: Průběh za 24 h
-      icon: mdi:chart-line
-      show_name: true
-      show_icon: true
-      icon_height: 32px
-      tap_action:
-        action: navigate
-        navigation_path: /dashboard-pokus2/prubeh
+          icon_tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_zahodit
+    - type: entities
+      entities:
+      - type: button
+        name: Průběh za 24 h
+        icon: mdi:chart-line
+        action_name: Otevřít
+        tap_action:
+          action: navigate
+          navigation_path: /dashboard-pokus2/prubeh
   subview: true
   back_path: /dashboard-pokus2/rezimy
 - type: sections
@@ -3969,20 +3989,40 @@ views:
         entity: sensor.mar_ai_zprava
         state: navrh
       card:
-        type: horizontal-stack
+        type: grid
+        columns: 2
+        square: false
         cards:
-        - type: button
+        - type: tile
+          entity: button.mar_ai_pouzit
           name: Použít návrh
           icon: mdi:check-circle-outline
+          color: green
+          hide_state: true
+          vertical: false
           tap_action:
             action: perform-action
             perform_action: button.press
             target:
               entity_id: button.mar_ai_pouzit
-        - type: button
+          icon_tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_pouzit
+        - type: tile
+          entity: button.mar_ai_zahodit
           name: Zahodit
           icon: mdi:close-circle-outline
+          color: grey
+          hide_state: true
+          vertical: false
           tap_action:
+            action: perform-action
+            perform_action: button.press
+            target:
+              entity_id: button.mar_ai_zahodit
+          icon_tap_action:
             action: perform-action
             perform_action: button.press
             target:
@@ -4008,17 +4048,47 @@ views:
         entity: sensor.mar_ai_stav
         attribute: vysledek
         name: Výsledek
-    - type: button
+    - type: markdown
+      content: '### Napsat správci
+
+
+        Krátká zpráva (do 255 znaků) – třeba „večer je mi zima“. Když v okně visí
+        otázka AI, zpráva se k ní připojí jako odpověď.'
+    - type: entities
+      entities:
+      - entity: text.mar_ai_zprava_pro
+        name: Zpráva
+    - type: tile
+      entity: button.mar_ai_poslat
+      name: Poslat zprávu
+      icon: mdi:send-outline
+      color: blue
+      hide_state: true
+      vertical: false
+      tap_action:
+        action: perform-action
+        perform_action: button.press
+        target:
+          entity_id: button.mar_ai_poslat
+    - type: tile
+      entity: button.mar_ai_odeslat
       name: Odeslat data teď
       icon: mdi:cloud-upload-outline
+      color: grey
+      hide_state: true
+      vertical: false
       tap_action:
         action: perform-action
         perform_action: button.press
         target:
           entity_id: button.mar_ai_odeslat
-    - type: button
+    - type: tile
+      entity: button.mar_ai_vratit
       name: Vrátit zpět poslední změnu
       icon: mdi:undo-variant
+      color: orange
+      hide_state: true
+      vertical: false
       tap_action:
         action: perform-action
         perform_action: button.press

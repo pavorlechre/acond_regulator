@@ -48,6 +48,11 @@ def _rewrite_links(obj):
     return obj
 
 
+def _jen_schema(card) -> bool:
+    """Karta s odkazem na Průběh 24 h patří jen do okna Schéma, ne do Pohledu."""
+    return "prubeh" in yaml.safe_dump(card.get("entities") or [], allow_unicode=True)
+
+
 def _dump(path: Path, data) -> None:
     text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False,
                           default_flow_style=False, width=4096)
@@ -84,7 +89,8 @@ def main() -> int:
     for card in cards:
         if card.get("type") == "vertical-stack":
             card["cards"] = [c for c in card["cards"]
-                             if c.get("type") not in ("custom:apexcharts-card", "button")]
+                             if c.get("type") not in ("custom:apexcharts-card", "button")
+                             and not _jen_schema(c)]
     insert = [{
         "type": "grid",
         "column_span": 4,
