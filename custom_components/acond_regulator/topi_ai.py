@@ -102,6 +102,8 @@ ZNACKA = "<!-- mar -->"                 # vše, co píše MaR (rozliší od kome
 SPRAVCE = "@pavorlechre"
 OTAZKA_PLATI_S = 48 * 3600
 ACOND_PORUCHA = "binary_sensor.acond_30007_tc_status_bit_2"
+DNY = ("po", "út", "st", "čt", "pá", "so", "ne")
+DNY_SCHEDULER = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _LOGGERY = ("custom_components.acond_regulator", "custom_components.acond")
 _AI_KONTEXT_MODUL = "custom_components.acond.ai_context"
 
@@ -455,6 +457,8 @@ class _Etapa2:
         if v.nastaveno:
             self.st["nastaveno"] = dt_util.now().isoformat(timespec="minutes")
             self._promitni_nastaveno()
+        # co půjde vrátit: záloha jen když se teď opravdu něco načítalo (ne u změny jen z plánů)
+        self.st["pouzita"] = {"id": zid, "zaloha": bool(v.zaloha)}
         podrobne = v.podrobne(limit=40) if okamzite else ""
         plan_ok, plan_chyby = (await self._zaloz_plany(zid, plany)) if plany else ([], [])
         if plan_ok:
@@ -492,16 +496,35 @@ class _Etapa2:
         self.hass.async_create_task(self.async_zvonek())
 
     async def async_vratit(self, od: str = "Vy") -> None:
-        smazano = await self._smaz_plany(self.st.get("zmena_id"))
-        text = await self.hass.async_add_executor_job(nacteni.precti_posledni_zalohu, self.hass)
-        if text is None:
-            self._pridej("info", "Není co vrátit – žádná změna se zatím nenačítala."
-                         + (f" Zrušeno plánů: {smazano}." if smazano else ""), "MaR")
+        """Vrátí poslední POUŽITOU změnu: zruší její plány a jen když se při ní něco
+        načítalo, načte zálohu před ní. Změna jen z plánů nesmí vrátit starší zálohu
+        (Pavle 1. 12.: plán vnoučat by vrátil i Dovolenou)."""
+        p = self.st.get("pouzita")
+        if p is None:     # stav z verze před b41
+            zid = self.st.get("zmena_id")
+            p = {"id": zid, "zaloha": zid not in (self.st.get("plany") or {})} if zid else None
+        if not p:
+            self._pridej("info", "Není co vrátit – žádná změna od AI se zatím nepoužila.", "MaR")
             return
-        v = await nacteni.async_nacti(self.hass, text, "záloha")
-        self._pridej("info", "Vráceno zpět: nastavení před poslední změnou."
-                     + (f" Zrušeno plánů: {smazano}." if smazano else ""), od)
-        self._potvrd(self.st.get("zmena_id"), "vraceno", v.podrobne(limit=40))
+        zid = p.get("id")
+        mel_plany = zid in (self.st.get("plany") or {})
+        smazano = await self._smaz_plany(zid)
+        self.st["pouzita"] = {"id": zid, "zaloha": False}   # podruhé už nic staršího
+        casti, podrobne = [], ""
+        if mel_plany:
+            casti.append(f"zrušeno plánů: {smazano}" if smazano else "plány už nebyly (smazané nebo proběhlé)")
+        if p.get("zaloha"):
+            text = await self.hass.async_add_executor_job(nacteni.precti_posledni_zalohu, self.hass)
+            if text is not None:
+                v = await nacteni.async_nacti(self.hass, text, "záloha")
+                podrobne = v.podrobne(limit=40)
+                casti.insert(0, "nastavení jako před ní")
+        self._uloz()
+        if not casti:
+            self._pridej("info", "Není co vrátit – poslední změna už je vrácená.", "MaR")
+            return
+        self._pridej("info", f"Vráceno zpět ({zid}): " + ", ".join(casti) + ".", od)
+        self._potvrd(zid, "vraceno", (", ".join(casti) + "\n\n" + podrobne).strip())
         self.hass.async_create_task(self.async_zvonek())
 
     # --- potvrzení do repa ------------------------------------------------------------
@@ -748,10 +771,14 @@ class _Etapa4:
         self._notify()
 
     # --- plány (Scheduler) -------------------------------------------------------------
-    def _plan_eid(self, zid: str, i: int) -> tuple[str, str]:
+    def _plan_eid(self, popis: str, kdy) -> tuple[str, str]:
+        """Čitelný název (Pavle 1. 12.): „AI · TUV 50 °C (vnoučata) · so 5. 12.“."""
         from homeassistant.util import slugify
 
-        jmeno = f"AI {zid} {i}"
+        zaklad = f"AI · {popis} · {DNY[kdy.weekday()]} {kdy.day}. {kdy.month}."
+        jmeno, n = zaklad, 2
+        while self.hass.states.get(f"switch.schedule_{slugify(jmeno)}") is not None:
+            jmeno, n = f"{zaklad} ({n})", n + 1
         return jmeno, f"switch.schedule_{slugify(jmeno)}"
 
     async def _zaloz_plany(self, zid: str, plany: list) -> tuple[list[str], list[str]]:
@@ -777,10 +804,10 @@ class _Etapa4:
             if chyba:
                 chyby.append(f"{popis or eid}: {chyba}")
                 continue
-            jmeno, plan_eid = self._plan_eid(zid, i)
+            jmeno, plan_eid = self._plan_eid(popis or eid, kdy)
             try:
                 await self.hass.services.async_call("scheduler", "add", {
-                    "weekdays": ["daily"],
+                    "weekdays": [DNY_SCHEDULER[kdy.weekday()]],   # jen ten den (ne „denně“)
                     "start_date": kdy.strftime("%Y-%m-%d"),
                     "end_date": kdy.strftime("%Y-%m-%d"),
                     "timeslots": [{"start": kdy.strftime("%H:%M:00"), "actions": [
@@ -833,6 +860,8 @@ class _Etapa4:
         out, cisteni = [], {}
         for zid, plany in (self.st.get("plany") or {}).items():
             budouci = [p for p in plany if (dt_util.parse_datetime(p["kdy"]) or ted) > ted]
+            if self.hass.services.has_service("scheduler", "add"):   # ručně smazané v Plánovači
+                budouci = [p for p in budouci if self.hass.states.get(p["eid"]) is not None]
             if budouci:
                 cisteni[zid] = budouci
                 out += budouci
