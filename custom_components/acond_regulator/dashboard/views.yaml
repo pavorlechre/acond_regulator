@@ -4782,7 +4782,7 @@
   - type: grid
     cards:
     - type: custom:scheduler-card
-      title: Naplánováno AI (Topí AI)
+      title: Naplánováno AI – po splnění se smažou samy
       tags: ai
       discover_existing: false
       time_step: 15
