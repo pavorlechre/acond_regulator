@@ -2553,8 +2553,9 @@ views:
 
 
         Když je v **Konfigurovat → Topí AI** vyplněné úložiště, MaR každý den v 18:00
-        odešle data za 24 h, nastavení, AI kontext a varování MaR a Aconda do soukromého
-        úložiště správce. Nic jiného z HA se neodesílá. Tlačítkem pošleš data hned.
+        odešle data za 24 h, nastavení, AI kontext a varování MaR a Aconda do tvého soukromého
+        úložiště (spravuje ho správce, vidíš do něj i ty). Nic jiného z HA se neodesílá.
+        Tlačítkem pošleš data hned.
 
         '
     - type: entities
@@ -3997,9 +3998,9 @@ views:
       content: '## Topí AI
 
 
-        Správce a jeho AI pomocník kontrolují tvoje topení podle dat, která MaR každý
-        večer v 18:00 odesílá (jen MaR – nic jiného z Home Assistantu). Zprávy, návrhy
-        změn a oznámení správce se ukazují v okně pod Schématem.
+        AI každý den kontroluje tvoje topení podle dat, která MaR večer v 18:00 odesílá
+        (jen MaR – nic jiného z Home Assistantu). Zprávy, návrhy změn i odpovědi se
+        ukazují v okně pod Schématem. Na vážné věci dohlíží i správce.
 
         '
     - type: tile
@@ -4096,11 +4097,11 @@ views:
         attribute: vysledek
         name: Výsledek
     - type: markdown
-      content: '### Napsat správci
+      content: '### Napsat AI
 
 
-        Krátká zpráva (do 255 znaků) – třeba „večer je mi zima“. Když v okně visí
-        otázka AI, zpráva se k ní připojí jako odpověď.'
+        Krátká zpráva (do 255 znaků) – třeba „večer je mi zima“. Píšeš AI, klidně
+        piš, co tě napadne. Když v okně visí otázka AI, zpráva se k ní připojí jako odpověď.'
     - type: entities
       entities:
       - entity: text.mar_ai_zprava_pro
