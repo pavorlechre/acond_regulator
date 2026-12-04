@@ -6,6 +6,16 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Přidáno (0.18.0b42)
+- **Topí AI: předpověď počasí v denním balíku.** Do `denni/RRRR-MM-DD/` přibyl `predpoved.csv` – venkovní teplota na 48 h dopředu po hodinách (open-meteo, met.no a jejich průměr). Žádný dotaz navíc: MaR předpověď stahuje kvůli T ekv, jen ji teď stahuje na 48 h. AI tak dopředu vidí mráz a může předtopit časovanou změnou. Když předpověď chybí, je to ve `stav.json` v seznamu `chybi`.
+
+### Změněno (0.18.0b42)
+- **Topí AI – „Otevřené karty“:** dialog Konfigurovat → Topí AI, okno Statistika a příručka nově říkají, že data jdou do **tvého** soukromého úložiště, které spravuje správce a do kterého vidíš i ty (data, rozbory, deník ladění).
+- **Píšeš AI, ne správci:** v podokně Topí AI je místo „Napsat správci“ **Napsat AI**, úvod podokna i příručka mluví o AI jako o hlavním pomocníkovi (správce dohlíží na vážné věci). Ať se nikdo nebojí psát.
+
+### Opraveno (0.18.0b42)
+- V anglickém Home Assistantu ukazoval dialog Topí AI „Token: zatím žádný.“ česky – text o tokenu je nově podle jazyka HA.
+
 ### Opraveno (0.18.0b41)
 - **Vrátit zpět po změně jen z plánů vracelo starší zálohu.** Když poslední změna od AI obsahovala jen časované plány (nic se hned nenastavilo), Vrátit zpět plány smazalo, ale pak načetlo zálohu z *předchozí* změny – třeba by zrušilo naplánovanou Dovolenou. Nově Vrátit zpět vrací jen poslední použitou změnu: zruší její plány a zálohu načte jen tehdy, když se při ní něco nastavovalo. Podruhé už nic staršího nevrací. Okno napíše, co přesně vrátilo.
 - Plány ručně smazané v Plánovači zmizí i z „Naplánováno“ v okně Topí AI.
