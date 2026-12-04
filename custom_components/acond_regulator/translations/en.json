@@ -48,7 +48,7 @@
       },
       "topi_ai": {
         "title": "Topí AI – data upload",
-        "description": "Every day at 18:00 MaR uploads 24 h of heating data (temperatures, power, MaR and Acond settings, AI context and MaR/Acond warnings) to the administrator's private repository. **Nothing else from Home Assistant is sent.** Enabling it means you agree.\n\nToken: {token}.\n\n{chyba}",
+        "description": "Every day at 18:00 MaR uploads 24 h of heating data (temperatures, power, MaR and Acond settings, AI context and MaR/Acond warnings) to your private repository on GitHub. The repository is managed by the Topí AI administrator and you can see into it too (data, analyses, tuning log). **Nothing else from Home Assistant is sent.** Enabling it means you agree.\n\nToken: {token}.\n\n{chyba}",
         "data": {
           "ai_odesilat": "Upload data",
           "ai_repo": "Repository (owner/name)",

@@ -6,7 +6,7 @@ Návrh: projekt „Regulace“, `claude/TOPI_AI_NAVRH.md` + `TOPI_AI_ETAPA1.md` 
   „jen acond“ a varování/chyby MaR a Aconda. Nic jiného z HA.
 - MaR je vždy aktivní strana (jen odchozí spojení na api.github.com).
 - Každý den v 18:00 (okno 24 h: včera 18:00 → dnes 18:00) JEDEN commit do složky
-  `denni/RRRR-MM-DD/`: data.csv, nastaveni.csv, ai_kontext.md, log.txt, stav.json.
+  `denni/RRRR-MM-DD/`: data.csv, nastaveni.csv, predpoved.csv, ai_kontext.md, log.txt, stav.json.
 - Tlačítko `button.mar_ai_odeslat` pošle totéž hned (posledních 24 h).
 - Selhání (síť, GitHub, token) NIKDY neovlivní regulaci: jen stav v `sensor.mar_ai_stav`
   a nový pokus za 15 min (z plánu nejpozději do půlnoci).
@@ -82,6 +82,7 @@ from .const import (
     CONF_AI_REPO,
     CONF_AI_TOKEN,
     DOMAIN,
+    PREDPOVED_BALIK_HODIN,
     TOPI_AI_HISTORIE,
     TOPI_AI_HODINA,
     TOPI_AI_NASTAVENO_DNI,
@@ -1175,6 +1176,12 @@ class TopiAiManager(_Etapa4, _Etapa3, _Etapa2):
         nast, polozek = nacteni.stav_nastaveni_text(self.hass)
         soubory["nastaveni.csv"] = nast.encode("utf-8")
 
+        pred = self._predpoved_csv()
+        if pred is None:
+            chybi.append("předpověď")
+        else:
+            soubory["predpoved.csv"] = pred.encode("utf-8")
+
         ai = await self._ai_kontext()
         if ai is None:
             chybi.append("AI kontext")
@@ -1198,6 +1205,34 @@ class TopiAiManager(_Etapa4, _Etapa3, _Etapa2):
         soubory["stav.json"] = json.dumps(stav, ensure_ascii=False, indent=2).encode("utf-8")
         return ({f"denni/{slozka}/{k}": v for k, v in soubory.items()}, slozka,
                 {"chybi": chybi, "radku": radku})
+
+    def _predpoved_csv(self) -> str | None:
+        """Předpověď venkovní teploty na PREDPOVED_BALIK_HODIN po hodinách (open-meteo, met.no, průměr).
+
+        Bere to, co MaR stejně stahuje pro T ekv – žádný dotaz navíc. Chybí-li, vrací None.
+        """
+        c = self.coordinator
+        if c is None:
+            return None
+        s1 = {p["datetime"]: p["temperature"] for p in (getattr(c, "pocasi_s1", None) or [])}
+        s2 = {p["datetime"]: p["temperature"] for p in (getattr(c, "pocasi_s2", None) or [])}
+        avg = list(getattr(c, "pocasi_avg", None) or [])
+        if not avg:
+            return None
+        konec = dt_util.utcnow() + dt.timedelta(hours=PREDPOVED_BALIK_HODIN)
+
+        def cislo(v) -> str:
+            return "" if v is None else f"{float(v):.1f}".replace(".", ",")
+
+        radky = ["cas;open_meteo;met_no;prumer"]
+        for p in avg:
+            cas = dt_util.parse_datetime(str(p.get("datetime", "")))
+            if cas is None or cas > konec:
+                continue
+            klic = p["datetime"]
+            radky.append(";".join([dt_util.as_local(cas).isoformat(timespec="minutes"),
+                                   cislo(s1.get(klic)), cislo(s2.get(klic)), cislo(p.get("temperature"))]))
+        return "\n".join(radky) + "\n" if len(radky) > 1 else None
 
     async def _ai_kontext(self) -> str | None:
         """AI kontext „jen acond“ (+ MaR) přímo z integrace Acond – bez oznámení v HA."""

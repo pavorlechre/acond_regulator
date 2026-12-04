@@ -122,7 +122,13 @@ class MarOptionsFlow(OptionsFlow):
             vol.Optional(CONF_AI_TOKEN): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
         })
-        placeholders["token"] = "uložený – nech prázdné, ať zůstane" if d.get(CONF_AI_TOKEN) else "zatím žádný"
+        # text o tokenu podle jazyka HA (placeholder nejde překládat přes translations)
+        cesky = (self.hass.config.language or "cs").startswith("cs")
+        if d.get(CONF_AI_TOKEN):
+            placeholders["token"] = ("uložený – nech prázdné, ať zůstane" if cesky
+                                     else "saved – leave empty to keep it")
+        else:
+            placeholders["token"] = "zatím žádný" if cesky else "none yet"
         return self.async_show_form(step_id="topi_ai", data_schema=schema, errors=errors,
                                     description_placeholders=placeholders)
 

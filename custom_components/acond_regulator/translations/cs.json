@@ -48,7 +48,7 @@
       },
       "topi_ai": {
         "title": "Topí AI – odesílání dat",
-        "description": "Každý den v 18:00 MaR odešle data o topení za 24 h (teploty, výkon, nastavení MaR a Aconda, AI kontext a varování MaR a Aconda) do soukromého úložiště správce. **Nic jiného z Home Assistantu se neodesílá.** Zapnutím s tím souhlasíte.\n\nToken: {token}.\n\n{chyba}",
+        "description": "Každý den v 18:00 MaR odešle data o topení za 24 h (teploty, výkon, nastavení MaR a Aconda, AI kontext a varování MaR a Aconda) do vašeho soukromého úložiště na GitHubu. Úložiště spravuje správce Topí AI a vidíte do něj i vy (data, rozbory, deník ladění). **Nic jiného z Home Assistantu se neodesílá.** Zapnutím s tím souhlasíte.\n\nToken: {token}.\n\n{chyba}",
         "data": {
           "ai_odesilat": "Odesílat data",
           "ai_repo": "Úložiště (vlastník/název, např. pavorlechre/mar-ai-pavel)",

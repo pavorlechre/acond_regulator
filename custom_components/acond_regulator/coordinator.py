@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     POCASI_HODIN,
+    PREDPOVED_BALIK_HODIN,
     ACOND_BIT_TUV,
     ACOND_INDOOR,
     ACOND_OUTDOOR,
@@ -162,7 +163,8 @@ class MarCoordinator(DataUpdateCoordinator[RegulatorResult]):
         n_display = max(12, n_sensor)              # do grafu vždy aspoň 12 h
         # Ouško Počasí: 24 h předpovědi do grafu + fh h navíc, aby výhled T ekv
         # došel poctivě (s celým oknem předpovědi) až na konec grafu.
-        n_fetch = max(POCASI_HODIN + fh + 1, n_display)
+        # + Topí AI: denní balík nese předpověď na PREDPOVED_BALIK_HODIN dopředu
+        n_fetch = max(POCASI_HODIN + fh + 1, n_display, PREDPOVED_BALIK_HODIN)
 
         now_ts = dt_util.utcnow().timestamp()
         if not ((now_ts - self._fcst_ts) < FORECAST_TTL_S and self._fcst_n >= n_fetch):

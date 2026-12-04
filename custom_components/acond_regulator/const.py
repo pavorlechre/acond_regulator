@@ -794,6 +794,7 @@ ODMRAZ_DOBEH_MIN = 3                          # po odmrazu ještě doznívá nes
 ACOND_TEPELNY_VYKON = "sensor.acond_30028_ahp"   # tepelný výkon
 ACOND_COP = "sensor.acond_30029_cop"
 POCASI_HODIN = 24                             # ouško Počasí: hodin zpět i dopředu
+PREDPOVED_BALIK_HODIN = 48                    # Topí AI: hodin předpovědi v denním balíku
 # Malé teploty ve schématu („okno ve zdi“ mezi TČ a bojlerem) — vidět pořád.
 MINI_TEPLOTY_KEY = "teploty_mini_png"         # image.mar_teploty_mini
 MINI_TEPLOTY_HODIN = 6
