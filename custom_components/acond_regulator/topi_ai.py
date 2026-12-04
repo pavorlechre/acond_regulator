@@ -617,7 +617,15 @@ class _Etapa3:
             self._do_fronty({"druh": "issue", "nadpis": f"Uživatel: {text[:60]}",
                              "telo": f"{text}\n\n{self._stav_ted()}\n\n{SPRAVCE} {ZNACKA}",
                              "stitky": ["uzivatel"]})
+        self._pridej("info", self._potvrzeni_prijmu(), "MaR")
         self.hass.async_create_task(self.async_zvonek())
+
+    @staticmethod
+    def _potvrzeni_prijmu() -> str:
+        """Okamžitá odpověď MaR na zprávu uživatele – ať ví, že neodešla do prázdna."""
+        if dt_util.now().hour < 18:
+            return "Zprávu má AI – odpoví nejpozději dnes večer."
+        return "Zprávu má AI – odpoví zítra."
 
     def _do_fronty(self, polozka: dict) -> None:
         self.st["odchozi"] = (list(self.st.get("odchozi") or []) + [polozka])[-30:]

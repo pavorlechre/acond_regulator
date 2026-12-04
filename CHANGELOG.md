@@ -6,6 +6,9 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Přidáno (0.18.0b43)
+- **Topí AI: okamžité potvrzení zprávy.** Když uživatel pošle zprávu AI (nebo odpověď na její otázku), MaR hned pod ni do okna napíše „Zprávu má AI – odpoví nejpozději dnes večer.“ (po 18. hodině „…odpoví zítra.“). Uživatel ví, že zpráva neodešla do prázdna.
+
 ### Přidáno (0.18.0b42)
 - **Topí AI: předpověď počasí v denním balíku.** Do `denni/RRRR-MM-DD/` přibyl `predpoved.csv` – venkovní teplota na 48 h dopředu po hodinách (open-meteo, met.no a jejich průměr). Žádný dotaz navíc: MaR předpověď stahuje kvůli T ekv, jen ji teď stahuje na 48 h. AI tak dopředu vidí mráz a může předtopit časovanou změnou. Když předpověď chybí, je to ve `stav.json` v seznamu `chybi`.
 
