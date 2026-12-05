@@ -10,6 +10,7 @@ from __future__ import annotations
 from homeassistant.components.number import NumberEntity, NumberMode, RestoreNumber
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
@@ -23,6 +24,12 @@ from .const import (
     R_PASMO_STEP,
     R_PAUZA_DEFAULT,
     R_PAUZA_KEY,
+    R_POSUN_KEY,
+    R_POSUN_MAX,
+    R_POSUN_STEP,
+    R_PRIDAVEK_KEY,
+    R_PRIDAVEK_MAX,
+    signal_r_updated,
     R_START_DEFAULT,
     R_START_KEY,
     ROOM_SET_MAX,
@@ -240,6 +247,14 @@ async def async_setup_entry(
     entities.append(FveNumber(radiatory, entry, R_START_KEY, "R start pod",
         R_PASMO_MIN, R_PASMO_MAX, R_PASMO_STEP, R_START_DEFAULT,
         "\u00b0C", "mdi:arrow-collapse-down", radiatory.set_start))
+    # -> number.mar_r_posun / number.mar_r_pridavek (b44): hodnota žije v R (Store),
+    # entita ji jen ukazuje a zapisuje – ruka, soubor nastavení i Topí AI
+    entities.append(RHodnotaNumber(radiatory, entry, R_POSUN_KEY, "R posun",
+        -R_POSUN_MAX, R_POSUN_MAX, "mdi:chart-bell-curve-cumulative",
+        lambda: radiatory.posun, radiatory.async_set_posun))
+    entities.append(RHodnotaNumber(radiatory, entry, R_PRIDAVEK_KEY, "R pridavek",
+        0.0, R_PRIDAVEK_MAX, "mdi:timer-plus-outline",
+        lambda: radiatory.pridavek, radiatory.async_set_pridavek))
     async_add_entities(entities)
 
 
@@ -522,6 +537,45 @@ class DovolenaTargetNumber(RestoreNumber):
         self._setter(float(value))
         self.async_write_ha_state()
         await self._dovolena.async_apply_config()
+
+
+class RHodnotaNumber(NumberEntity):
+    """Posun křivky R / přídavek k posunu. Hodnotu drží R-Ekviterma ve svém Store
+    (učí se ji sama), entita ji jen ukazuje a zápisem nastavuje. Proto ne RestoreNumber –
+    jediný zdroj pravdy je R."""
+
+    _attr_has_entity_name = True
+    _attr_mode = NumberMode.BOX
+    _attr_native_unit_of_measurement = "\u00b0C"
+    _attr_native_step = R_POSUN_STEP
+
+    def __init__(self, radiatory, entry: ConfigEntry, key: str, name: str,
+                 vmin: float, vmax: float, icon: str, getter, setter) -> None:
+        self._r = radiatory
+        self._getter = getter
+        self._setter = setter
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_native_min_value = vmin
+        self._attr_native_max_value = vmax
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_r_updated(self._r.entry.entry_id), self.async_write_ha_state
+            )
+        )
+
+    @property
+    def native_value(self) -> float:
+        return round(float(self._getter()), 1)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._setter(float(value))
+        self.async_write_ha_state()
 
 
 class FveNumber(RestoreNumber):

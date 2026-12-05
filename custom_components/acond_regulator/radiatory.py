@@ -49,7 +49,12 @@ JAK (zamčeno 9.–10. 11. 2026, viz const.py „R-Ekviterma")
   Z místnosti se dolů neučí: vysokou křivku zastaví brzda místnosti, pak hystereze,
   takže v místnosti se neukáže. 3 h po změně cíle se neučí. k = 1 + (střední voda −
   místnost) / (1,3 × (místnost − venku)) z měření, 1,1–2,0. Posun ±5 °C, přežije
-  restart, vypnutí volby Radiátory ho vynuluje; b29 jednou vynuluje posun ze starého pravidla.
+  restart; b29 jednou vynuloval posun ze starého pravidla. Od 0.18.0b44 (Pavle 1. 12.)
+  je posun entita (number.mar_r_posun – ruka, soubor, Topí AI), vypnutí volby ho
+  nenuluje; po nastavení se celé okno neučí. Nahoru se učí jen z okna, kde brzda
+  křivky brzdila aspoň 15 % minut topení (v dotápění křivka nebrzdí – výpadek 28. 11.).
+  PŘÍDAVEK (number.mar_r_pridavek): dočasné zvednutí stropu vody (časovač Topí AI),
+  sám zmizí po 24 h; posun se mezitím dál učí nahoru, dolů ne.
 - TUV V PAUZE (0.18.0b29): kompresor už běží na bojler -> když je místnost do 0,1 °C
   nad startem, R ukončí pauzu kamenem Topit ještě při TUV (strop nemění) a po TUV se
   topí dál jako po TUV za běhu – bez stopu a nového startu (tester 21. 11. 10:24).
@@ -117,6 +122,7 @@ from .const import (
     R_PO_TUV_OKNO_S,
     R_POSUN_CIL_ZMRAZ_S,
     R_POSUN_DOLU,
+    R_POSUN_BRZDA_PODIL,
     R_POSUN_EXP,
     R_POSUN_FVE_W,
     R_POSUN_K_DEFAULT,
@@ -131,6 +137,8 @@ from .const import (
     R_POSUN_VERZE,
     R_POSUN_VZOREK_S,
     R_POSUN_ZISK,
+    R_PRIDAVEK_MAX,
+    R_PRIDAVEK_PLATNOST_S,
     R_RUST_BRZDA,
     R_RUST_MIN_S,
     R_RUST_OKNO_S,
@@ -196,13 +204,20 @@ class RadiatoryController:
         self.posun = 0.0
         self.posun_k = R_POSUN_K_DEFAULT
         self.posun_info: str | None = None
+        self.pridavek = 0.0                # dočasný přídavek k posunu (časovač Topí AI)
+        self._pridavek_od: float | None = None   # kdy nastaven (time.time(), přežije restart)
+        self._p_rucne = -1e9               # kdy byl posun naposled nastaven (ruka, soubor, AI)
         self._cil_zmena = -1e9             # kdy se naposled změnil cíl místnosti
         self._posun_cil: float | None = None
         self._p_key = None                 # celá hodina, na jejímž konci se vyhodnocuje
-        # vzorky do okna: (monotonic, místnost, TUV, topí dům, nad minimem, FVE, (voda − m, m − venku))
+        # vzorky do okna: (monotonic, místnost, TUV, topí dům, nad minimem, FVE,
+        #                  (voda − m, m − venku), brzdí křivka)
         self._p_vzorky: deque = deque()
         self._p_mimo = time.monotonic()    # kdy naposled R nevedla (jiná strategie, mlčí, data…)
-        self._p_stop = time.monotonic()    # kdy naposled pauza R / stál kompresor mimo TUV
+        # kdy naposled pauza R / stál kompresor mimo TUV. Restart HA NENÍ stop (b44): po
+        # aktualizaci by jinak 3 h nedržel v cíli. Stojí-li kompresor, první tik to zapíše;
+        # učení posunu po restartu blokuje _p_mimo (okno vzorků je prázdné).
+        self._p_stop = time.monotonic() - R_DRZ_SOUVISLE_S
         self._p_krok = -1e9                # kdy byl poslední krok nahoru
         self._busy = False
         self._unsubs: list = []
@@ -234,6 +249,8 @@ class RadiatoryController:
             "posun": round(self.posun, 1),
             "posun_k": round(self.posun_k, 2),
             "posun_info": self.posun_info,
+            "pridavek": round(self.pridavek, 1),
+            "pridavek_do": self._pridavek_do(),
         }
 
     def veta(self) -> str | None:
@@ -243,8 +260,11 @@ class RadiatoryController:
         cil = self.coordinator.room_set()
         cz = lambda v: "—" if v is None else f"{float(v):.1f}".replace(".", ",")  # noqa: E731
         posun = ""
-        if abs(self.posun) >= 0.05:
-            posun = f" · křivka {self.posun:+.1f} °C (doučeno)".replace(".", ",")
+        if abs(self.posun) >= 0.05 or self.pridavek >= 0.05:
+            posun = f" · posun křivky {self.posun:+.1f} °C"
+            if self.pridavek >= 0.05:
+                posun += f", dočasně {self.pridavek:+.1f} °C"
+            posun = posun.replace(".", ",")
         if self.stav == STAV_PAUZA and cil is not None:
             return f"R-Ekviterma · pauza, start pod {cz(cil - self.start_pod)} °C{posun}"
         if self.stav in (STAV_BEH, STAV_DOTAP) and cil is not None:
@@ -257,13 +277,48 @@ class RadiatoryController:
     async def async_set_enabled(self, value: bool) -> None:
         self.enabled = bool(value)
         if not self.enabled:
-            # vypnutí volby = nový začátek: doučený posun zahodit
-            if self.posun:
-                self.posun = 0.0
-                self.posun_info = "vynulováno (volba vypnuta)"
-                await self._save()
+            # posun se vypnutím NEnuluje (Pavle 5. 12.) – nulovat = napsat 0 do number.mar_r_posun
             await self.async_release()
         await self._tick()
+
+    async def async_set_posun(self, value: float) -> None:
+        """number.mar_r_posun (ruka, soubor, Topí AI). Celé okno pak neučit."""
+        v = max(-R_POSUN_MAX, min(R_POSUN_MAX, round(float(value), 1)))
+        if abs(v - self.posun) < 0.05:
+            return
+        _LOGGER.info("R-Ekviterma: posun nastaven %.2f -> %.1f", self.posun, v)
+        self.posun = v
+        self._p_rucne = time.monotonic()
+        hodnota = f"{v:+.1f}".replace(".", ",")
+        self.posun_info = f"{dt_util.now():%d. %m. %H:%M}: nastaveno na {hodnota}"
+        await self._save()
+        self._notify()
+        await self._tick()
+
+    async def async_set_pridavek(self, value: float) -> None:
+        """number.mar_r_pridavek: dočasné zvednutí stropu vody; po 24 h samo na 0."""
+        v = max(0.0, min(R_PRIDAVEK_MAX, round(float(value), 1)))
+        self.pridavek = v
+        self._pridavek_od = time.time() if v > 0 else None
+        _LOGGER.info("R-Ekviterma: přídavek k posunu %.1f", v)
+        await self._save()
+        self._notify()
+        await self._tick()
+
+    def _pridavek_do(self) -> str | None:
+        if self.pridavek <= 0 or self._pridavek_od is None:
+            return None
+        return dt_util.as_local(dt_util.utc_from_timestamp(
+            self._pridavek_od + R_PRIDAVEK_PLATNOST_S)).isoformat(timespec="minutes")
+
+    async def _pridavek_vyprsel(self) -> None:
+        if self.pridavek > 0 and (self._pridavek_od is None
+                                  or time.time() - self._pridavek_od >= R_PRIDAVEK_PLATNOST_S):
+            _LOGGER.info("R-Ekviterma: přídavek %.1f vypršel (24 h) -> 0", self.pridavek)
+            self.pridavek = 0.0
+            self._pridavek_od = None
+            self.posun_info = f"{dt_util.now():%d. %m. %H:%M}: přídavek vypršel (24 h)"
+            await self._save()
 
     async def async_apply_config(self) -> None:
         """Změna čísla v UI (number) -> přepočti hned."""
@@ -288,6 +343,12 @@ class RadiatoryController:
                 self.posun_k = float(data.get("posun_k") or R_POSUN_K_DEFAULT)
             except (TypeError, ValueError):
                 self.posun, self.posun_k = 0.0, R_POSUN_K_DEFAULT
+            try:
+                self.pridavek = float(data.get("pridavek") or 0.0)
+                od = data.get("pridavek_od")
+                self._pridavek_od = float(od) if od is not None else None
+            except (TypeError, ValueError):
+                self.pridavek, self._pridavek_od = 0.0, None
             if data.get("posun_v") != R_POSUN_VERZE:
                 # posun naučený starým pravidlem (hodinovým) se v cyklování mýlil -> jednou zahodit
                 if self.posun:
@@ -356,6 +417,7 @@ class RadiatoryController:
             return
         self._busy = True
         try:
+            await self._pridavek_vyprsel()
             await self._krok()
         finally:
             self._busy = False
@@ -414,7 +476,7 @@ class RadiatoryController:
             return
         # posun: vzorek do okna, na přelomu hodiny vyhodnocení (pravidlo C)
         await self._posun_tik(now, room, cil, ret, lo)
-        krivka = krivka + self.posun
+        krivka = krivka + self.posun + self.pridavek
         self.cil_krivka = round(krivka, 1)
 
         # --- vlastní pauza R (kámen Netopit podle Režimu vypínání) ---
@@ -433,7 +495,7 @@ class RadiatoryController:
                 prah = cil - self.start_pod + (R_TUV_NAVAZ if tuv_v_pauze else 0.0)
                 if (
                     not c.suspend_write and c.write_enabled
-                    and room <= prah
+                    and room <= prah + 1e-6
                     and now - self._pause_since >= R_MIN_PAUZA_S
                 ):
                     if not tuv_v_pauze:
@@ -464,7 +526,7 @@ class RadiatoryController:
 
         krok_up = (hi - lo) * R_KROK_NAHORU
         krok_dn = (hi - lo) * R_KROK_DOLU
-        dot = room < cil - R_DOTAP
+        dot = room < cil - R_DOTAP - 1e-6
 
         # --- TUV / odmraz: rampa zmrazená, nic nepíšeme ---
         # Strop R během nich nemění. Odmraz ho ignorují všechny řady; při TUV ho
@@ -513,7 +575,8 @@ class RadiatoryController:
         self._was_running = bezi
 
         # --- pásmo: nad cíl + Pauza nad -> kámen Netopit ---
-        if room >= cil + self.pauza_nad:
+        # tolerance: 21,6 + 0,3 = 21,900000000000002 -> bez ní pauza až na 22,0 (b44)
+        if room >= cil + self.pauza_nad - 1e-6:
             if bezi and now - self._run_since >= R_MIN_BEH_S and not self.seq.busy:
                 await self._posun_pauza(now, cil)             # hystereze -> případně dolů
                 self._vykon.clear()
@@ -703,6 +766,7 @@ class RadiatoryController:
             "held": self._held, "orig": self._orig_cap, "acond_vypnul": self.acond_vypnul,
             "posun": round(self.posun, 2), "posun_k": round(self.posun_k, 3),
             "posun_v": R_POSUN_VERZE,
+            "pridavek": round(self.pridavek, 1), "pridavek_od": self._pridavek_od,
         })
 
     # ------------------------------------------------------------------ #
@@ -738,7 +802,8 @@ class RadiatoryController:
             if sup is not None and te is not None:
                 k_vz = ((sup + ret) / 2 - room, room - te)
         fve = self._fve_sviti()
-        self._p_vzorky.append((now, room, tuv, topi, nad_min, fve, k_vz))
+        zp = bool(topi and self._zp_brzda)              # brzda křivky (stav z minulého tiku)
+        self._p_vzorky.append((now, room, tuv, topi, nad_min, fve, k_vz, zp))
         while self._p_vzorky and now - self._p_vzorky[0][0] > R_POSUN_OKNO_S:
             self._p_vzorky.popleft()
 
@@ -769,6 +834,9 @@ class RadiatoryController:
         if now - self._p_krok < okno - 60:
             self.posun_info = f"{hod}: po kroku čekám na celé nové okno"
             return
+        if now - self._p_rucne < okno - 60:
+            self.posun_info = f"{hod}: posun nastaven – čekám na celé nové okno"
+            return
         mist = [v[1] for v in s if not v[2]]          # bez minut TUV
         if not mist:
             return
@@ -783,6 +851,13 @@ class RadiatoryController:
             return
         if now - self._p_stop < okno:
             self.posun_info = f"{hod}: Ø {cz(-odch)}, v okně byla pauza – neučím"
+            return
+        topi = [v for v in s if v[3]]
+        brzda = sum(1 for v in topi if v[7]) / len(topi) if topi else 0.0
+        if brzda < R_POSUN_BRZDA_PODIL:
+            # dotápění (výpadek, větrání) – křivka nebrzdila, její zvednutí by nepomohlo
+            self.posun_info = (f"{hod}: Ø {cz(-odch)}, ale křivka nebrzdila "
+                               f"({brzda:.0%}) – neučím").replace("%", " %")
             return
         self._posun_k(s)
         krok = R_POSUN_ZISK * self.posun_k * odch
@@ -805,6 +880,12 @@ class RadiatoryController:
         beh = [v[4] for v in hod if v[4] is not None]     # jen minuty, kdy kompresor topil dům
         # (kámen Topit na začátku běhu R na chvíli „umlčí" – proto ne podmínka celé hodiny R)
         if len(beh) < R_MIN_BEH_S / 60 or now - self._cil_zmena < R_POSUN_CIL_ZMRAZ_S:
+            return
+        if now - self._p_rucne < R_POSUN_OKNO_S:
+            self.posun_info = f"{cas}: pauza, ale posun byl nedávno nastaven – neučím"
+            return
+        if self.pridavek > 0:
+            self.posun_info = f"{cas}: pauza při přídavku – dolů neučím"
             return
         podil = sum(1 for b in beh if b) / len(beh)
         if podil < R_POSUN_NAD_MIN:

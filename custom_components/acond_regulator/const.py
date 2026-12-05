@@ -1115,6 +1115,21 @@ R_DRZ_SOUVISLE_S = 3 * 3600 # drž jen v souvislém topení: 3 h bez pauzy R / s
 R_NAS_OKNO_S = 90 * 60      # průměr skutečného výkonu (ACOND_RPM, u PRO W) za posledních 90 min běhu
 R_NAS_NAVIC = 1.0           # + kroky rampy navíc
 R_NAS_MIN_VZORKU = 10       # aspoň 10 minutových vzorků (po pauze/startu ne)
+# Posun jako entita a přídavek (Pavle 1. a 5. 12. 2026, 0.18.0b44):
+# - posun jde nastavit rukou, souborem i přes Topí AI; po nastavení R celé okno neučí
+#   (ani nahoru, ani dolů), ať nastavenou hodnotu hned nepřepíše; vypnutí R ho nenuluje;
+# - přídavek = dočasné zvednutí stropu vody nad křivku + posun (časovač Topí AI před prudkým
+#   ochlazením). Posun se mezitím dál učí nahoru, dolů ne (překmit by způsobil přídavek).
+#   Pojistka: přídavek sám zmizí po R_PRIDAVEK_PLATNOST_S;
+# - nahoru se posun učí jen z okna, kde brzda křivky brzdila aspoň R_POSUN_BRZDA_PODIL
+#   minut topení (výpadek 28. 11.: dotápění 95 %, brzda 0 % -> posun 3,1 -> 5,0; všech
+#   17 oprávněných kroků 24. 11. – 4. 12. mělo brzdu 22–59 %).
+R_POSUN_KEY = "r_posun"                       # -> number.mar_r_posun
+R_PRIDAVEK_KEY = "r_pridavek"                 # -> number.mar_r_pridavek
+R_POSUN_STEP = 0.1
+R_PRIDAVEK_MAX = 5.0
+R_PRIDAVEK_PLATNOST_S = 24 * 3600
+R_POSUN_BRZDA_PODIL = 0.15
 R_STORE_VERSION = 1
 
 

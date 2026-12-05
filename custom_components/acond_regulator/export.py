@@ -84,6 +84,7 @@ _SLOUPCE = [
     # 0.18.0b29 – na konec, ať nerozbijí čtení podle pořadí sloupců
     ("t_ekv", ("mar", "sensor", "ekvitermni_teplota"), "num"),   # ekvitermní (modelová) teplota
     ("fve_W", ("mar", "sensor", FVE_MIRROR_PV_KEY), "num"),      # výroba FVE (prázdné bez FVE)
+    ("r_pridavek", ("mar", "switch", R_SWITCH_KEY, "pridavek"), "num"),  # 0.18.0b44 dočasný přídavek k posunu
 ]
 
 

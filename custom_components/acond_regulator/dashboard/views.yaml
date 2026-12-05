@@ -1400,6 +1400,14 @@
           name: Pauza nad cílem o (°C)
         - entity: number.mar_r_start_pod
           name: Start pod cílem o (°C)
+        - entity: number.mar_r_posun
+          name: Posun křivky (°C, učí se sám)
+        - entity: number.mar_r_pridavek
+          name: Přídavek k posunu (°C, na 24 h)
+        - type: attribute
+          entity: switch.mar_ekviterma_radiatory
+          attribute: posun_info
+          name: Učení posunu
         - type: section
           label: Co se děje
         - type: attribute
@@ -1423,7 +1431,7 @@
           attribute: acond_vypnul
           name: Acond vypnul sám (mimo pauzu)
     - type: markdown
-      content: <small>Pro radiátory a silné čerpadlo, i s malou taktovací nádrží; jen pod strategií Ekviterma. Sekundární čerpadlo +1 °C drží oběh v chodu, ať pauzu řídí MaR, ne termostat Acondu (platí pro všechny strategie, je i v Nastavení). MaR startuje z minima a přidává výkon stropem otáček, dokud nebrzdí zpátečka nebo místnost; nad cílem + Pauza nad udělá pauzu, pod cílem − Start pod znovu nastartuje. Normální Ekviterma se nemění.</small>
+      content: <small>Pro radiátory a silné čerpadlo, i s malou taktovací nádrží; jen pod strategií Ekviterma. Sekundární čerpadlo +1 °C drží oběh v chodu, ať pauzu řídí MaR, ne termostat Acondu (platí pro všechny strategie, je i v Nastavení). MaR startuje z minima a přidává výkon stropem otáček, dokud nebrzdí zpátečka nebo místnost; nad cílem + Pauza nad udělá pauzu, pod cílem − Start pod znovu nastartuje. Posun křivky se učí sám (dohánění po poruše); jde i nastavit, vypnutí R ho nenuluje. Přídavek k posunu je dočasné zvednutí vody, po 24 h sám zmizí. Normální Ekviterma se nemění.</small>
   - type: grid
     column_span: 2
     cards:
