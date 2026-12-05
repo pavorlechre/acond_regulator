@@ -32,7 +32,9 @@ STAVOVÝ AUTOMAT (ověřeno simulacemi fve_sim.py + fve_sim_baterie.py)
    • BEZ baterky:  STOP když avg_badget < stop. Badget vidí pravdu i během boostu
        (přičte příkon TČ zpátky), takže se nevypne předčasně, když ohřev sám žere
        přebytek. Práh stop smí být i kladný (nech si rezervu, nejdi do importu).
-   • S baterkou:   STOP když (SoC < práh X) A ZÁROVEŇ (soc_start − SoC ≥ pokles Y).
+   • S baterkou:   STOP když (SoC < práh X) A ZÁROVEŇ (nejvyšší SoC v epizodě − SoC ≥ pokles Y).
+       (Do 0.18.0b43 se pokles měřil od SoC při startu – start na 50 %, nabití na 100 %
+       -> stop až pod 45 %. Atribut/Store dál jmenuje soc_start, drží ale maximum.)
        Nad X se nevypíná (přemostí mrak shora z baterky); pod X s malým poklesem
        ještě ne. Badget baterku NEODMASKUJE (baterka pohltí přebytek dřív, než se
        stane přetokem; aep vrátí jen spotřebu TČ, ne nabíjení baterky) -> na STOP
@@ -129,7 +131,7 @@ class FveController:
         self._buffer_badget: list[tuple[float, float]] = []  # (ts, W) BADGET -> avg_badget
         self._active = False
         self._base_tuv: float | None = None
-        self._soc_start: float | None = None   # SoC baterie zachycený při startu (Store)
+        self._soc_start: float | None = None   # nejvyšší SoC baterie v epizodě (Store, b44)
         self._last_tuv: float | None = None
         self._started = False
         self._batt_lost_since: float | None = None   # od kdy je zdroj baterie němý (N5)
@@ -271,7 +273,7 @@ class FveController:
         return self._read_aep()
 
     def soc_cil(self) -> float | None:
-        """Odhad SoC, u kterého se s baterkou vypne: min(práh X, soc_start − pokles Y).
+        """Odhad SoC, u kterého se s baterkou vypne: min(práh X, nejvyšší SoC − pokles Y).
         None, když není baterka / soc_start. Jen pro popis ve stavové řádce."""
         if not self._src_baterie or self._soc_start is None:
             return None
@@ -427,8 +429,10 @@ class FveController:
                     )
                 return
             self._batt_lost_since = None
-            # pozdní zachycení, kdyby baterka byla při startu unavailable
-            if self._soc_start is None:
+            # pozdní zachycení, kdyby baterka byla při startu unavailable; a pokles se měří
+            # od NEJVYŠŠÍHO SoC v epizodě (b44): start při 50 % a nabití na 100 % dřív
+            # znamenalo stop až pod 45 % (tester 24. 11.) – baterka by se vybila na bojler
+            if self._soc_start is None or batt > self._soc_start:
                 self._soc_start = batt
                 await self._save()
             pokles = self._soc_start - batt
