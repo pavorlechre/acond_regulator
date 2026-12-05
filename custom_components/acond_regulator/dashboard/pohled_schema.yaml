@@ -954,7 +954,7 @@
           data:
             option: BOOST
           confirmation:
-            text: BOOST vypíná časové plány. Pokračovat?
+            text: BOOST vypne Zebru (po návratu se zapne sama). Pokračovat?
         style:
           top: 95.143%
           left: 29.833%

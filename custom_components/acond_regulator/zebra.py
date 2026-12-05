@@ -69,6 +69,10 @@ class ZebraController:
         self._store: Store = Store(hass, ZEBRA_STORE_VERSION, f"{DOMAIN}_zebra_{entry.entry_id}")
 
         self.enabled = False
+        # Zebru vypnula strategie BOOST / Bez MaR (ne uživatel) -> po návratu ke kompatibilní
+        # strategii se zapne sama (Pavle 5. 12. 2026, b44; denní plán „v noci Bez MaR, ráno
+        # Ekviterma“ by ji jinak vypnul natrvalo). Uživatelovo vypnutí příznak smaže.
+        self.vypnuta_strategii = False
         self.state = STATE_IDLE
         self.heat_min = float(ZEBRA_DEFAULT_HEAT)
         self.pause_min = float(ZEBRA_DEFAULT_PAUSE)
@@ -138,6 +142,7 @@ class ZebraController:
         if self.enabled:
             return
         self.enabled = True
+        self.vypnuta_strategii = False
         if not self._may_heat_now():
             self._suspended_by_window = True
             self.state = STATE_IDLE
@@ -151,10 +156,16 @@ class ZebraController:
         await self._save()
         _LOGGER.debug("Zebra zapnuta -> HEAT %s min", self.heat_min)
 
-    async def async_disable(self, resume_heating: bool = True) -> None:
+    async def async_disable(self, resume_heating: bool = True, strategii: bool = False) -> None:
         """Vypni překryv. Když jsme byli v pauze (TČ zhasnuté Zebrou) a
-        resume_heating, pusť Zapnout jistě, ať uživatele nenecháme studeného."""
+        resume_heating, pusť Zapnout jistě, ať uživatele nenecháme studeného.
+        strategii=True: vypíná ji BOOST / Bez MaR -> zapamatuj si, ať se po návratu zapne."""
         was_pause = self.state == STATE_PAUSE
+        if strategii:
+            if self.enabled:
+                self.vypnuta_strategii = True
+        else:
+            self.vypnuta_strategii = False
         self._cancel_timer()
         self.enabled = False
         self.state = STATE_IDLE
@@ -165,6 +176,14 @@ class ZebraController:
             self.seq.fire_start()
         self._notify()
         _LOGGER.debug("Zebra vypnuta (byla pauza=%s, resume=%s)", was_pause, resume_heating)
+
+    async def async_obnov_po_strategii(self) -> None:
+        """Návrat z BOOST / Bez MaR ke kompatibilní strategii: Zebru, kterou vypnula
+        strategie, zase zapni."""
+        if self.vypnuta_strategii and not self.enabled and self._compatible():
+            _LOGGER.info("Zebra: návrat ke strategii %s -> zapínám znovu", self.coordinator.strategy)
+            await self.async_enable()
+            self._notify()
 
     # ------------------------------------------------------------------ #
     # Den/noc (osa A) uspává/probouzí Zebru na hranicích okna
@@ -197,6 +216,8 @@ class ZebraController:
     # ------------------------------------------------------------------ #
     async def async_resume_if_needed(self) -> None:
         data = await self._store.async_load()
+        if data:
+            self.vypnuta_strategii = bool(data.get("vypnuta_strategii"))
         if not data or not data.get("enabled"):
             return
         self.enabled = True
@@ -380,5 +401,6 @@ class ZebraController:
                 "starts_day": self._starts_day.isoformat() if self._starts_day else None,
                 "heat_min": self.heat_min,
                 "pause_min": self.pause_min,
+                "vypnuta_strategii": self.vypnuta_strategii,
             }
         )

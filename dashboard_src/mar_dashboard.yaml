@@ -235,7 +235,7 @@ views:
             data:
               option: BOOST
             confirmation:
-              text: Vypínám časové plány, pokračovat?
+              text: Vypínám Zebru (po návratu se zapne sama), pokračovat?
       - type: conditional
         conditions:
         - condition: state
@@ -253,7 +253,7 @@ views:
             data:
               option: BOOST
             confirmation:
-              text: Vypínám časové plány, pokračovat?
+              text: Vypínám Zebru (po návratu se zapne sama), pokračovat?
       - type: conditional
         conditions:
         - condition: state
@@ -271,7 +271,7 @@ views:
             data:
               option: Bez MaR
             confirmation:
-              text: Vypínám časové plány, pokračovat?
+              text: Vypínám Zebru (po návratu se zapne sama), pokračovat?
       - type: conditional
         conditions:
         - condition: state
@@ -289,7 +289,7 @@ views:
             data:
               option: Bez MaR
             confirmation:
-              text: Vypínám časové plány, pokračovat?
+              text: Vypínám Zebru (po návratu se zapne sama), pokračovat?
     - type: entities
       entities:
       - entity: number.acond_40014_comp_capacity_max_set
@@ -3550,7 +3550,7 @@ views:
           data:
             option: BOOST
           confirmation:
-            text: BOOST vypíná časové plány. Pokračovat?
+            text: BOOST vypne Zebru (po návratu se zapne sama). Pokračovat?
         style:
           top: 95.143%
           left: 29.833%

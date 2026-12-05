@@ -5,7 +5,8 @@ Ekviterma · Stálý výkon · Minimum · BOOST · Bez MaR.
 Vazba na zápis (přátelské chování, jak si Pavle přál):
 - výběr „Bez MaR" -> vypne zápis MaR (co se děje s topením je mimo MaR),
 - výběr jakékoli regulační strategie -> zapne zápis.
-- výběr BOOST / Bez MaR -> zhasne časové plány (Zebra ap.); potvrzení na kartě.
+- výběr BOOST / Bez MaR -> zhasne Zebru; po návratu ke kompatibilní strategii se
+  zapne sama (b44); potvrzení na kartě.
 Switch „Zápis zpátečky" zůstává živým zrcadlem write_enabled a lze jím dál rychle
 pauznout bez ztráty vybrané strategie. Vybraná strategie přežije restart (RestoreEntity);
 při obnově se nastaví jen strategie, ne write_enabled (ať zůstane bezpečný default
@@ -173,8 +174,10 @@ class StrategySelect(RestoreEntity, SelectEntity):
         # Lidské potvrzení „Vypínám časové plány, pokračovat?" žije na kartě;
         # tady je pojistka v kódu, ať se plány zhasnou vždycky (i mimo kartu).
         # resume_heating=True: kdyby Zebra měla TČ v pauze, nenech uživatele studeného.
+        # strategii=True: Zebra si zapamatuje, že ji vypnula strategie, a po návratu
+        # ke kompatibilní strategii se zapne sama (b44).
         if option in (STRATEGY_BOOST, STRATEGY_BEZ_MAR):
-            await self.zebra.async_disable(resume_heating=True)
+            await self.zebra.async_disable(resume_heating=True, strategii=True)
 
         self.coordinator.set_strategy(option)
         # Bez MaR = ruce pryč (vypni zápis); jiná strategie = zapni zápis
@@ -190,6 +193,10 @@ class StrategySelect(RestoreEntity, SelectEntity):
         # pod BOOST/Bez MaR zdřímne (neřídí, jen drží časovač), po návratu ke
         # kompatibilní strategii zase aplikuje rozvrh (může srovnat železo kamenem).
         await self.dennoc.async_reconcile()
+
+        # návrat z BOOST / Bez MaR -> Zebru, kterou vypnula strategie, zase zapni (b44)
+        if prev in (STRATEGY_BOOST, STRATEGY_BEZ_MAR) and option not in (STRATEGY_BOOST, STRATEGY_BEZ_MAR):
+            await self.zebra.async_obnov_po_strategii()
 
         self.async_write_ha_state()
         await self.coordinator.async_request_refresh()
