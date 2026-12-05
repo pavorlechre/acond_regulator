@@ -6,6 +6,20 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Přidáno (0.18.0b44)
+- **R-Ekviterma: posun křivky jako číslo** `number.mar_r_posun` (okno Ekviterma › Radiátory, −5 až +5 °C po 0,1). Jde nastavit rukou, souborem nastavení i přes Topí AI; R se pak dál učí od nastavené hodnoty, jen celé 3 h po nastavení neučí (ani nahoru, ani dolů). Je v souboru nastavení i v datovém exportu (`r_posun`). **Vypnutí volby Radiátory posun už nenuluje** – nulovat = napsat 0.
+- **R-Ekviterma: přídavek k posunu** `number.mar_r_pridavek` (0 až +5 °C). Dočasné zvednutí stropu vody nad křivku + posun, hlavně pro časovač Topí AI před prudkým ochlazením (začátek +1, konec 0). **Po 24 h sám zmizí.** Posun se mezitím učí nahoru, dolů ne. Ve Stavu regulace „posun křivky +3,1 °C, dočasně +1,0 °C“; v exportu sloupec `r_pridavek` (na konci).
+
+### Změněno (0.18.0b44)
+- **R-Ekviterma: posun se nahoru učí jen z okna, kde brzdila křivka** (aspoň 15 % minut topení). V dotápění křivka nebrzdí – výpadek topení 28. 11. u testera vyhnal posun z 3,1 na 5,0 (95 % okna dotápění, brzda 0 %). Všech 17 oprávněných kroků 24. 11. – 4. 12. mělo brzdu 22–59 %, zůstanou.
+- **R-Ekviterma: restart HA se nepočítá jako zastavení topení** – po aktualizaci se dřív 3 h nedrželo v cíli a brzda na cíli stáhla výkon na minimum (tester 1. 12.: 21,6 → 21,4).
+- **FVE TUV s baterií: pokles se měří od nejvyššího SoC během ohřevu**, ne od SoC při startu. Start při 50 % a dobití na 100 % dřív znamenalo vypnutí až pod 45 % (tester 24. 11.).
+- **Zebra po BOOST / Bez MaR**: přepnutí na ně Zebru dál vypne, ale po návratu k Ekvitermě, Stálé teplotě nebo Minimu se Zebra, kterou vypnula strategie, sama zapne. Plán „v noci Bez MaR, ráno Ekviterma“ ji tak nevypne natrvalo. Vypnutá uživatelem zůstane vypnutá. Potvrzení na tlačítkách strategie to říká.
+
+### Opraveno (0.18.0b44)
+- **Sekundární čerpadlo +1 °C se přičetlo dvakrát** při rychlém přepnutí strategie (Bez MaR → Ekviterma): MaR spočítal nový registr 40001 ze staré hodnoty, kterou Acond ještě nestihl obnovit (22,7 − 0 + 1 = 23,7 místo 22,7; zkouška 4. 12.). Po vlastním zápisu teď 3 min platí zapsaná hodnota a ozvěna staršího zápisu se nebere jako ruční změna.
+- **R-Ekviterma: pauza pásma o desetinu později** – 21,6 + 0,3 je v počítači 21,900000000000002, takže pauza přišla až na 22,0. Prahy pásma a dotápění mají toleranci.
+
 ### Přidáno (0.18.0b43)
 - **Topí AI: okamžité potvrzení zprávy.** Když uživatel pošle zprávu AI (nebo odpověď na její otázku), MaR hned pod ni do okna napíše „Zprávu má AI – odpoví nejpozději dnes večer.“ (po 18. hodině „…odpoví zítra.“). Uživatel ví, že zpráva neodešla do prázdna.
 
