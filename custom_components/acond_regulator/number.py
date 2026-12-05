@@ -225,7 +225,7 @@ async def async_setup_entry(
         TOPENI_NAVNADA_ROOM_DEFAULT,
         "\u00b0C", "mdi:home-thermometer-outline", topeni.set_navnada_room))
     # POZOR – jméno entity ZŮSTÁVÁ „Topeni strop zpatecka" (entity_id je kontrakt a
-    # u Pavla i Jana musí být stejné). Změnila se jen ROLE: z pojistky, která program
+    # u všech instalací musí být stejné). Změnila se jen ROLE: z pojistky, která program
     # vypínala, je měkký strop návnady = „Nejvyšší zpátečka – podlaha". Popisek v
     # dashboardu je přejmenovaný, entity_id ne.
     entities.append(FveNumber(topeni, entry, TOPENI_STROP_ZP_KEY, "Topeni strop zpatecka",

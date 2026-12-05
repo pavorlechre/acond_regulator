@@ -1,7 +1,7 @@
 """R-Ekviterma – vrstva pod Ekvitermou pro radiátory se silným čerpadlem.
 
 (Původně jen bez AKU; 15. 11. 2026 Pavle podmínku zrušil – malá taktovací nádrž
-kolem 200–300 l chování nemění, u Romana s 200 l R běží.)
+kolem 200–300 l chování nemění, u testera s 200 l R běží.)
 
 PROČ
 ----

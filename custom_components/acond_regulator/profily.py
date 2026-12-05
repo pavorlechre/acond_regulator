@@ -21,7 +21,7 @@ Tři věci, na kterých celý díl stojí:
 
 Větve (s baterkou / bez baterky) se neřeší novým mechanismem – vyřeší je
 pravidlo z bodu 2: uložení zapíše jen klíče SVÉ větve, načtení aplikuje, co
-v souboru je. Honzův soubor prostě SoC řádky neobsahuje, takže Pavlovi je
+v souboru je. Soubor bez baterie prostě SoC řádky neobsahuje, takže instalaci s baterií je
 nepřepíše, a naopak.
 """
 
@@ -107,7 +107,7 @@ def _ciste_utf8(text: str) -> bool:
 def _bezpecne_jmeno(name: str) -> str:
     """Jméno profilu -> jméno souboru. Ubrat cokoli, čím by se dalo vyjet
     z adresáře (lomítka, dvojtečky, uvozovky) i řídicí znaky. Diakritiku
-    ponechat – Honza si soubor má poznat."""
+    ponechat – uživatel si soubor má poznat."""
     zakazane = set('/\\:*?"<>|\r\n\t')
     ocisteno = "".join(
         ch for ch in (name or "")

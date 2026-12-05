@@ -1067,7 +1067,7 @@ R_TIK_S = 30                # pojistný tik smyčky
 R_ZP_HYST = 0.3             # brzda zpátečky pustí až 0,3 °C pod křivkou
 R_ODMRAZ_DOBEH_S = 180      # po odmrazu 3 min nebrzdit zpátečkou (zbytkové teplo, data 10. 11.)
 R_TUV_BOOST = 2             # po TUV v dotápění krok nahoru ×2 (dlouhé koupání v mrazu)
-# Konec TUV (Roman 15. 11. 2026): po TUV teče zpátečkou zbytek z bojleru (~52 °C).
+# Konec TUV (tester 15. 11. 2026): po TUV teče zpátečkou zbytek z bojleru (~52 °C).
 # Žádaná = křivka by Acond ve Standardu hned vypnul (zpátečka ≥ žádaná + 2).
 R_PO_TUV_DRZ_S = 180        # po TUV 3 min žádaná na MAX_RETURN, pak honička dolů
 R_PO_TUV_OKNO_S = 900       # stop kompresoru do 15 min po TUV = prodleva, ne nový start

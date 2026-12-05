@@ -4,7 +4,7 @@ PROČ
 ----
 Řada PRO (40014 ve W) drží strop výkonu i při ohřevu TUV. S nízkým stropem
 (Minimum, R-Ekviterma, uživatelův slider 5 kW) se bojler hřeje 1,5–2 h a dům
-mezitím netopí (data Roman a Herodes, listopad 2026). Grandis/Economis strop při
+mezitím netopí (data dvou testerů, listopad 2026). Grandis/Economis strop při
 TUV ignoruje sám, tam se nic nedělá. Odmraz strop ignorují obě řady.
 
 JAK (Pavle 15. 11. 2026)
