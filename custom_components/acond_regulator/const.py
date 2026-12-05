@@ -191,6 +191,7 @@ ROOM_SET_MAX = 30.0
 # Správce NEMÁ vlastní vypínač – žije pořád, aby fungoval i s vyplými Okny.
 POKOJOVKA_STORE_VERSION = 1
 POKOJOVKA_RETRY_S = 60          # 40001 nedostupný (po startu) -> zkus znovu za tolik s
+POKOJOVKA_CERSTVY_S = 180       # po vlastním zápisu 40001 tolik s platí zapsaná hodnota (b44)
 POKOJOVKA_CLAIM_OKNA = "okna"           # zákazník: Okna +/- teploty
 POKOJOVKA_CLAIM_TOPENI = "fve_topeni"   # zákazník: FVE Topení (návnada pokojovkou)
 # Ruční zásah uživatele do 40001: rozdíl proti očekávané hodnotě větší než tohle

@@ -69,6 +69,14 @@ správce na registru o SEKUNDAR_POSUN víc, než chce uživatel:
 při odchodu. Uložený je ve Store dřív, než se zapíše -> restart HA ho nepřičte
 podruhé. Coordinator dostává `room_posun` a všude počítá se `registr − posun`.
 
+ČERSTVÝ ZÁPIS (0.18.0b44, zkouška Horák 4. 12. 2026)
+---------------------------------------------------
+Zápis do 40001 je neblokující a Acond novou hodnotu ukáže až po dalším čtení. Rychlé
+Bez MaR -> Ekviterma s posunem +1 proto dřív spočítalo nový registr ze STARÉ hodnoty
+(22,7 − 0 + 1 = 23,7 místo 22,7). Do POKOJOVKA_CERSTVY_S po vlastním zápisu proto
+platí jako registr to, co jsme zapsali (`_registr()`), a stav 40001 rovný některému
+z nedávných vlastních zápisů je ozvěna, ne ruční zásah.
+
 MIGRACE
 -------
 Originál dřív bydlel ve Store Oken. Kdyby uživatel aktualizoval UPROSTŘED běžícího
@@ -79,6 +87,8 @@ proto při prvním startu starý klíč jednou přečte, převezme z něj `base`
 from __future__ import annotations
 
 import logging
+import time
+from collections import deque
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
@@ -96,6 +106,7 @@ from .const import (
     SEKUNDAR_POSUN,
     STRATEGY_BEZ_MAR,
     OKNA_STORE_VERSION,
+    POKOJOVKA_CERSTVY_S,
     POKOJOVKA_RETRY_S,
     POKOJOVKA_STORE_VERSION,
     POKOJOVKA_TOL,
@@ -125,6 +136,7 @@ class PokojovkaOwner:
         self._base: float | None = None          # uživatelův originál (None = nepůjčeno)
         self._claims: dict[str, float] = {}       # zákazník -> přání (°C)
         self._last_written: float | None = None   # co jsme naposled sami zapsali
+        self._moje: deque = deque(maxlen=6)       # (monotonic, hodnota) vlastních zápisů (ozvěny)
         self._unsub_retry = None
         self._unsub_room = None                   # naslouchátko na 40001
         self._settled = False                     # po startu: čekáme, až se ozvou zákazníci
@@ -200,7 +212,7 @@ class PokojovkaOwner:
 
         if self._base is None:
             # čerstvá půjčka: zachyť originál PŘED jakýmkoli zápisem (synchronně)
-            raw = self._num(ACOND_ROOM_SET)
+            raw = self._registr()
             if raw is None:
                 self._schedule_retry()     # 40001 po startu ještě nežije -> zkus později
                 return
@@ -297,7 +309,7 @@ class PokojovkaOwner:
         1) ruční zásah uživatele -> posuň základ (slib „vrátíme, cos naposled chtěl");
         2) vždy si vyžádej přepočet ekvitermy (coordinator tiká 10 min a na 40001
            se sám nedívá -> jinak se změna projeví v korekci až za tu dobu)."""
-        if self._base is not None:
+        if self._base is not None and not self._je_ozvena(val):
             delta = self.effective_delta()
             if delta is not None:
                 ocekavane = self._clamp(self._base + delta + self._posun)
@@ -345,7 +357,7 @@ class PokojovkaOwner:
         self._posun_busy = True
         try:
             if self._base is None:
-                raw = self._num(ACOND_ROOM_SET)
+                raw = self._registr()       # po čerstvém zápisu to, co jsme zapsali (b44)
                 if raw is None:
                     self._schedule_retry()
                     return
@@ -384,12 +396,28 @@ class PokojovkaOwner:
         if self._last_written is not None and round(self._last_written, 1) == v:
             return
         self._last_written = v
+        self._moje.append((time.monotonic(), v))
         await self.hass.services.async_call(
             "number", "set_value",
             {"entity_id": ACOND_ROOM_SET, "value": v},
             blocking=False,
         )
         await self.coordinator.async_request_refresh()
+
+    def _cerstvy(self) -> bool:
+        return bool(self._moje) and time.monotonic() - self._moje[-1][0] < POKOJOVKA_CERSTVY_S
+
+    def _registr(self) -> float | None:
+        """Hodnota 40001, se kterou se má počítat. Po čerstvém vlastním zápisu to, co jsme
+        zapsali – stav v HA může být ještě starý (Acond ho obnoví až dalším čtením)."""
+        if self._cerstvy():
+            return self._moje[-1][1]
+        return self._num(ACOND_ROOM_SET)
+
+    def _je_ozvena(self, val: float) -> bool:
+        """Stav 40001 = některý z nedávných vlastních zápisů -> ozvěna, ne ruční zásah."""
+        ted = time.monotonic()
+        return any(ted - t < POKOJOVKA_CERSTVY_S and abs(v - val) < 0.05 for t, v in self._moje)
 
     @staticmethod
     def _clamp(value: float) -> float:
