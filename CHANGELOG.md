@@ -6,6 +6,12 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Přidáno (0.18.0b45)
+- **Topí AI: denní (opakovaný) plán.** Soubor změny od AI může vedle jednorázových `# plan:` založit jeden plán v Plánovači, který se opakuje **každý den**: řádky `# denne: HH:MM;<entity_id>;<hodnota>;<popis>` (nejvýš 30), název `# denni_plan: <název>` a volitelně `# podminka: ne_bez_mar` (každý krok se provede jen, když strategie není Bez MaR). Plán se jmenuje „MaR · <název>“, má štítek `mar` (okno Plánovač, karta Plánovač MaR) a jde ho tam prohlédnout, upravit i vypnout. Nový soubor se stejným názvem plán nahradí; **Vrátit** ho smaže a obnoví předchozí verzi. Jeden vadný krok (čas, rozsah, cizí entita) = plán se nezaloží vůbec, ať nevznikne půlka rampy. Vypnutí Topí AI denní plány vypne, zapnutí zase zapne. V okně Topí AI řádek „denně: <název> (22×)“.
+
+### Změněno (0.18.0b45)
+- Komentáře a CHANGELOG bez jmen testerů.
+
 ### Přidáno (0.18.0b44)
 - **R-Ekviterma: posun křivky jako číslo** `number.mar_r_posun` (okno Ekviterma › Radiátory, −5 až +5 °C po 0,1). Jde nastavit rukou, souborem nastavení i přes Topí AI; R se pak dál učí od nastavené hodnoty, jen celé 3 h po nastavení neučí (ani nahoru, ani dolů). Je v souboru nastavení i v datovém exportu (`r_posun`). **Vypnutí volby Radiátory posun už nenuluje** – nulovat = napsat 0.
 - **R-Ekviterma: přídavek k posunu** `number.mar_r_pridavek` (0 až +5 °C). Dočasné zvednutí stropu vody nad křivku + posun, hlavně pro časovač Topí AI před prudkým ochlazením (začátek +1, konec 0). **Po 24 h sám zmizí.** Posun se mezitím učí nahoru, dolů ne. Ve Stavu regulace „posun křivky +3,1 °C, dočasně +1,0 °C“; v exportu sloupec `r_pridavek` (na konci).

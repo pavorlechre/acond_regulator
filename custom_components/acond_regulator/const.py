@@ -480,7 +480,7 @@ TOPENI_RESTART_TOL = 0.5      # |readback 30008 − ekvitermní cíl| pod tohle 
 
 TOPENI_SRC_BATT_VYKON_DEFAULT = "sensor.battery_power"   # znaménkový, nabíjení +
 
-# --- BEZBATERKOVÁ VĚTEV (Jan) --------------------------------------------
+# --- BEZBATERKOVÁ VĚTEV --------------------------------------------
 # Detekce: NENÍ nakonfigurovaný zdroj výkonu baterie -> bezbaterková větev.
 # Podle KONFIGURACE, ne podle toho, jestli čidlo zrovna odpovídá (výpadek měniče
 # nesmí uprostřed mraku přepnout regulaci do jiného režimu).
@@ -1168,6 +1168,7 @@ TOPI_AI_NASTAVENO_DNI = 3                   # jak dlouho ukazovat „Nastaveno A
 # etapa 4 (Pavle 1. 12. 2026): živé sledování – zapíná/vypíná uživatel, pojistka 60 min
 TOPI_AI_SLEDOVANI_MIN = 60
 TOPI_AI_SLEDOVANI_S = 30
+TOPI_AI_DENNI_MAX = 30                      # nejvýš časů v jednom denním plánu AI (Pavle 6. 12.)
 
 
 def signal_topi_ai_updated(entry_id: str) -> str:

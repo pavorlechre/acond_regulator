@@ -1202,4 +1202,5 @@ class TopiAiZpravaSensor(SensorEntity):
             "topi": self._ai.topi,
             "sledovani_do": self._ai.st.get("sledovani_do"),
             "naplanovano": self._ai.naplanovano(),
+            "denni_plany": self._ai.denni_plany(),
         }

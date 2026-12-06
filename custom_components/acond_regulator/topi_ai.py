@@ -39,6 +39,10 @@ Etapa 4 (Pavle 1. 12. 2026, `claude/TOPI_AI_ETAPA4.md`):
   zapnout jen uživatel. Výchozí vypnuto.
 - Časované změny: řádky `# plan: <kdy>;<entity_id>;<hodnota>;<popis>` v zmena.csv → jednorázové
   plány v Scheduleru (repeat_type single, štítek `ai`, název „AI <id> <n>“). Vrátit je smaže.
+- Denní (opakovaný) plán (Pavle 6. 12. 2026): řádky `# denne: HH:MM;<entity_id>;<hodnota>;<popis>`
+  + `# denni_plan: <název>` (+ volitelně `# podminka: ne_bez_mar`) → JEDEN opakovaný plán
+  „MaR · <název>“ (každý den, štítek `mar`, okno Plánovač). Stejný název = náhrada; Vrátit ho
+  smaže a obnoví předchozí verzi. Max TOPI_AI_DENNI_MAX časů; jeden vadný krok = plán se nezaloží.
 - Povely `pro_mar/povel.json`: posli_data, vratit, vypnout (pauza), sledovani, konec_sledovani.
 - Živé sledování `switch.mar_ai_sledovani`: á 30 s `live/stav.json` ve větvi `live`,
   pojistka 60 min, po konci se větev smaže.
@@ -83,6 +87,7 @@ from .const import (
     CONF_AI_TOKEN,
     DOMAIN,
     PREDPOVED_BALIK_HODIN,
+    TOPI_AI_DENNI_MAX,
     TOPI_AI_HISTORIE,
     TOPI_AI_HODINA,
     TOPI_AI_NASTAVENO_DNI,
@@ -462,6 +467,11 @@ class _Etapa2:
         self.st["pouzita"] = {"id": zid, "zaloha": bool(v.zaloha)}
         podrobne = v.podrobne(limit=40) if okamzite else ""
         plan_ok, plan_chyby = (await self._zaloz_plany(zid, plany)) if plany else ([], [])
+        denni = denni_zmeny(text)
+        if denni is not None:
+            d_ok, d_chyby = await self._zaloz_denni(zid, denni)
+            plan_ok += d_ok
+            plan_chyby += d_chyby
         if plan_ok:
             podrobne += "\n\n**Naplánováno:**\n" + "\n".join(f"- {p}" for p in plan_ok)
         if plan_chyby:
@@ -510,10 +520,12 @@ class _Etapa2:
         zid = p.get("id")
         mel_plany = zid in (self.st.get("plany") or {})
         smazano = await self._smaz_plany(zid)
+        denni_txt = await self._vrat_denni(zid)
         self.st["pouzita"] = {"id": zid, "zaloha": False}   # podruhé už nic staršího
         casti, podrobne = [], ""
         if mel_plany:
             casti.append(f"zrušeno plánů: {smazano}" if smazano else "plány už nebyly (smazané nebo proběhlé)")
+        casti += denni_txt
         if p.get("zaloha"):
             text = await self.hass.async_add_executor_job(nacteni.precti_posledni_zalohu, self.hass)
             if text is not None:
@@ -853,15 +865,164 @@ class _Etapa4:
         return n
 
     async def _prepni_plany(self, on: bool) -> None:
-        for plany in (self.st.get("plany") or {}).values():
-            for p in plany:
-                if self.hass.states.get(p["eid"]) is None:
-                    continue
+        vsechny = [p for plany in (self.st.get("plany") or {}).values() for p in plany]
+        vsechny += [{"eid": eid} for eid in (self.st.get("denni") or {})]
+        for p in vsechny:
+            if self.hass.states.get(p["eid"]) is None:
+                continue
+            try:
+                await self.hass.services.async_call(
+                    "switch", "turn_on" if on else "turn_off", {"entity_id": p["eid"]}, blocking=True)
+            except Exception:  # noqa: BLE001
+                pass
+
+    # --- denní (opakovaný) plán -----------------------------------------------------------
+    @staticmethod
+    def _denni_jmeno(nazev: str) -> tuple[str, str]:
+        from homeassistant.util import slugify
+
+        jmeno = f"MaR · {nazev}"
+        return jmeno, f"switch.schedule_{slugify(jmeno)}"
+
+    def _denni_sloty(self, d: dict) -> tuple[list[dict], list[str]]:
+        """Kroky -> timesloty Scheduleru. Chyby = seznam; jakákoli chyba = plán nezakládat."""
+        chyby, sloty, casy = [], [], set()
+        kroky = d.get("kroky") or []
+        if not kroky:
+            chyby.append("žádný krok `# denne:`")
+        if len(kroky) > TOPI_AI_DENNI_MAX:
+            chyby.append(f"{len(kroky)} kroků, nejvýš {TOPI_AI_DENNI_MAX}")
+        podminky = []
+        pod = (d.get("podminka") or "").strip().lower()
+        if pod in ("ne_bez_mar", "mimo_bez_mar"):
+            podminky = [{"entity_id": "select.mar_strategie", "match_type": "not",
+                         "value": STRATEGY_BEZ_MAR}]
+        elif pod:
+            chyby.append(f"neznámá podmínka „{pod}“ (umím jen ne_bez_mar)")
+        for cas_txt, eid, hodnota, popis in kroky:
+            cas = nacteni._cas(cas_txt)
+            if cas is None:
+                chyby.append(f"„{cas_txt}“ není čas (hh:mm)")
+                continue
+            if cas in casy:
+                chyby.append(f"čas {cas[:5]} je dvakrát")
+                continue
+            casy.add(cas)
+            duvod = nacteni._povoleno(eid)
+            if duvod is not None:
+                chyby.append(f"{cas[:5]} {eid}: {duvod}")
+                continue
+            sluzba, data, _cil, chyba = nacteni._priprav(self.hass, eid, hodnota)
+            if chyba:
+                chyby.append(f"{cas[:5]} {popis or eid}: {chyba}")
+                continue
+            sloty.append({"start": cas,
+                          "conditions": [dict(c) for c in podminky],
+                          "condition_type": "and",
+                          "track_conditions": False,
+                          "actions": [{"service": f"{sluzba[0]}.{sluzba[1]}", "entity_id": eid,
+                                       "service_data": data}]})
+        return sorted(sloty, key=lambda s: s["start"]), chyby
+
+    async def _scheduler_denni(self, d: dict) -> tuple[str | None, str | None]:
+        """Založí (nebo nahradí) opakovaný plán podle definice d. -> (eid, chyba)."""
+        sloty, chyby = self._denni_sloty(d)
+        if chyby:
+            return None, "; ".join(chyby)
+        jmeno, eid = self._denni_jmeno(d["nazev"])
+        if self.hass.states.get(eid) is not None:
+            try:
+                await self.hass.services.async_call("scheduler", "remove", {"entity_id": eid},
+                                                    blocking=True)
+            except Exception as err:  # noqa: BLE001
+                return None, f"starý plán nejde smazat ({err})"
+        try:
+            await self.hass.services.async_call("scheduler", "add", {
+                "weekdays": ["daily"],
+                "repeat_type": "repeat",
+                "timeslots": sloty,
+                "name": jmeno,
+                "tags": ["mar"],
+            }, blocking=True)
+        except Exception as err:  # noqa: BLE001
+            return None, f"Scheduler odmítl ({err})"
+        return eid, None
+
+    @staticmethod
+    def _denni_popis(d: dict) -> str:
+        kroky = sorted(d.get("kroky") or [], key=lambda k: nacteni._cas(k[0]) or "")
+        txt = f"Denní plán „{d['nazev']}“: {len(kroky)} časů"
+        if kroky:
+            txt += f" ({kroky[0][0]}–{kroky[-1][0]})"
+        if (d.get("podminka") or "").strip():
+            txt += ", jen když strategie není Bez MaR"
+        return txt
+
+    async def _zaloz_denni(self, zid: str, d: dict) -> tuple[list[str], list[str]]:
+        if not self.hass.services.has_service("scheduler", "add"):
+            return [], [f"Denní plán „{d['nazev']}“ – chybí integrace Scheduler (HACS)"]
+        _jmeno, eid = self._denni_jmeno(d["nazev"])
+        evid = self.st.setdefault("denni", {})
+        stary = evid.get(eid)
+        nove_eid, chyba = await self._scheduler_denni(d)
+        if chyba:
+            return [], [f"Denní plán „{d['nazev']}“ nezaložen: {chyba}"]
+        predchozi = None
+        if stary is not None:
+            predchozi = {k: stary[k] for k in ("nazev", "kroky", "podminka")}
+        evid[nove_eid] = {"nazev": d["nazev"], "kroky": [list(k) for k in d["kroky"]],
+                          "podminka": d.get("podminka") or "", "zid": zid, "predchozi": predchozi}
+        self._uloz()
+        kroky = "\n".join(f"  - {k[0]} {k[3] or k[1]} → {k[2]}"
+                          for k in sorted(d["kroky"], key=lambda k: nacteni._cas(k[0]) or ""))
+        return [self._denni_popis(d) + ("" if predchozi is None else " (nahradil předchozí)")
+                + "\n" + kroky], []
+
+    async def _vrat_denni(self, zid: str | None) -> list[str]:
+        """Vrátit: denní plány založené změnou zid smaže a obnoví jejich předchozí verzi."""
+        evid = self.st.get("denni") or {}
+        out = []
+        for eid, z in list(evid.items()):
+            if not zid or z.get("zid") != zid:
+                continue
+            if self.hass.states.get(eid) is not None:
                 try:
-                    await self.hass.services.async_call(
-                        "switch", "turn_on" if on else "turn_off", {"entity_id": p["eid"]}, blocking=True)
+                    await self.hass.services.async_call("scheduler", "remove", {"entity_id": eid},
+                                                        blocking=True)
                 except Exception:  # noqa: BLE001
-                    pass
+                    _LOGGER.debug("Topí AI: denní plán %s nejde smazat", eid, exc_info=True)
+            evid.pop(eid, None)
+            pred = z.get("predchozi")
+            if pred:
+                nove_eid, chyba = await self._scheduler_denni(pred)
+                if chyba:
+                    out.append(f"denní plán „{z['nazev']}“ zrušen, předchozí nejde obnovit ({chyba})")
+                else:
+                    evid[nove_eid] = {**pred, "zid": None, "predchozi": None}
+                    out.append(f"denní plán „{z['nazev']}“ vrácen na předchozí verzi")
+            else:
+                out.append(f"denní plán „{z['nazev']}“ zrušen")
+        self.st["denni"] = evid
+        self._uloz()
+        return out
+
+    def denni_plany(self) -> list[dict]:
+        """Opakované plány od AI (pro okno). Ručně smazané v Plánovači se vyřadí."""
+        evid = self.st.get("denni") or {}
+        out = []
+        if self.hass.services.has_service("scheduler", "add"):
+            zmizele = [eid for eid in evid if self.hass.states.get(eid) is None]
+            if zmizele:
+                for eid in zmizele:
+                    evid.pop(eid, None)
+                self.st["denni"] = evid
+                self._uloz()
+        for eid, z in evid.items():
+            st = self.hass.states.get(eid)
+            out.append({"eid": eid, "nazev": z["nazev"], "kroku": len(z.get("kroky") or []),
+                        "podminka": z.get("podminka") or "",
+                        "zapnuto": st is not None and st.state != "off"})
+        return out
 
     def naplanovano(self) -> list[dict]:
         """Budoucí AI plány (pro okno). Proběhlé se z evidence vyřadí."""
@@ -1308,6 +1469,32 @@ def prosle(plati_do: str | None, ted: dt.datetime) -> bool:
     if t.tzinfo is None:
         t = t.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
     return ted > t
+
+
+def denni_zmeny(text: str) -> dict | None:
+    """Denní plán z hlavičky: `# denni_plan: <název>`, `# podminka: ne_bez_mar`,
+    `# denne: HH:MM;<entity_id>;<hodnota>;<popis>` (víc řádků). None = žádný krok."""
+    nazev, podminka, kroky = "", "", []
+    for raw in (text or "").lstrip("\ufeff").splitlines():
+        r = raw.strip()
+        if not r:
+            continue
+        if not r.startswith("#"):
+            break
+        telo = r[1:].strip()
+        klic, _, hodn = telo.partition(":")
+        klic = klic.strip().lower()
+        if klic == "denne":
+            casti = [c.strip() for c in hodn.split(";")]
+            if len(casti) >= 3 and casti[0] and casti[1]:
+                kroky.append((casti[0], casti[1], casti[2], casti[3] if len(casti) > 3 else ""))
+        elif klic == "denni_plan":
+            nazev = hodn.strip()
+        elif klic == "podminka":
+            podminka = hodn.strip()
+    if not kroky:
+        return None
+    return {"nazev": nazev or "denní plán AI", "podminka": podminka, "kroky": kroky}
 
 
 def plany_zmeny(text: str) -> list[tuple[str, str, str, str]]:

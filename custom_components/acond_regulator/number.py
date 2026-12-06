@@ -197,7 +197,7 @@ async def async_setup_entry(
     entities.append(FveNumber(topeni, entry, TOPENI_NAVNADA_KEY, "Topeni navnada",
         TOPENI_NAVNADA_MIN, TOPENI_NAVNADA_MAX, TOPENI_NAVNADA_STEP, TOPENI_NAVNADA_DEFAULT,
         "\u00b0C", "mdi:fishing", topeni.set_navnada))
-    # --- BEZBATERKOVÁ VĚTEV (Jan) – stejný slovník jako FVE TUV ---
+    # --- BEZBATERKOVÁ VĚTEV – stejný slovník jako FVE TUV ---
     # V dashboardu se ukážou jen bez baterie (podmíněné karty na sensor.mar_fve_baterie).
     entities.append(FveNumber(topeni, entry, TOPENI_STOP_KEY, "Topeni stop",
         TOPENI_STOP_MIN, TOPENI_STOP_MAX, TOPENI_STOP_STEP, TOPENI_STOP_DEFAULT,

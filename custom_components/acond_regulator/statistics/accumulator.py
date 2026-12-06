@@ -857,7 +857,7 @@ class StatisticsAccumulator:
 
         Bez toho by náběh spadl pod topení a v létě by v tabulce svítily
         kilowatthodiny a desítky minut „topení". Ověřeno proti Acondacu na
-        druhé instalaci (Jan, 28.07.2026): TUV-only den má v appce Topení
+        druhé instalaci (28.07.2026): TUV-only den má v appce Topení
         0,0 kWh a 0h 0min – náběh tam pod topení NEPATŘÍ.
 
         Chlazení sedí MEZI nimi (0.10.0). Nad topením proto, že bit_1 svítí

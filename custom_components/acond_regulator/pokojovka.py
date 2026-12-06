@@ -69,7 +69,7 @@ správce na registru o SEKUNDAR_POSUN víc, než chce uživatel:
 při odchodu. Uložený je ve Store dřív, než se zapíše -> restart HA ho nepřičte
 podruhé. Coordinator dostává `room_posun` a všude počítá se `registr − posun`.
 
-ČERSTVÝ ZÁPIS (0.18.0b44, zkouška Horák 4. 12. 2026)
+ČERSTVÝ ZÁPIS (0.18.0b44, zkouška u testera 4. 12. 2026)
 ---------------------------------------------------
 Zápis do 40001 je neblokující a Acond novou hodnotu ukáže až po dalším čtení. Rychlé
 Bez MaR -> Ekviterma s posunem +1 proto dřív spočítalo nový registr ze STARÉ hodnoty

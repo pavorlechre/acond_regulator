@@ -1294,7 +1294,9 @@ class TopiAiImage(ImageEntity):
         if do is not None:
             rezim += f" · sledování do {do:%H:%M}"
         plany = []
-        for p in self._ai.naplanovano()[:3]:
+        for d in self._ai.denni_plany()[:2]:
+            plany.append(f"denně: {d['nazev']} ({d['kroku']}×{'' if d['zapnuto'] else ', vypnuto'})")
+        for p in self._ai.naplanovano()[:max(0, 3 - len(plany))]:
             t = self._na_mistni(p["kdy"])
             if t is not None:
                 plany.append(f"{t:%H:%M} {p['popis']}" if t.date() == dt_util.now().date()

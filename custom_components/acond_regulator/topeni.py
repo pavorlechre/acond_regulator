@@ -187,7 +187,7 @@ class TopeniController:
         self.strop_mist = 24.0         # tvrdý strop místnosti (30002) – jediný tvrdý stop
         self.cidlo_timeout_s = 300.0   # ztráta čidla SoC -> tvrdý konec
         self._src_batt_vykon = ""      # entity_id znaménkového výkonu baterie
-        #   BEZBATERKOVÁ VĚTEV (Jan) – stejný slovník jako FVE TUV:
+        #   BEZBATERKOVÁ VĚTEV – stejný slovník jako FVE TUV:
         self.stop = 300.0              # „vytrvalost" W: cíl modulace I hranice odchodu
         self.start = 500.0             # „hojnost" W: převzetí BĚŽÍCÍHO stroje
         self.start_cold = 2000.0       # W: rozjezd STOJÍCÍHO stroje (koupíš celé minimum)
@@ -674,7 +674,7 @@ class TopeniController:
         await self._step_40014(soc)
 
     # ------------------------------------------------------------------ #
-    # BEZBATERKOVÁ VĚTEV (Jan)
+    # BEZBATERKOVÁ VĚTEV
     # ------------------------------------------------------------------ #
     async def _evaluate_nobatt(self, now: float) -> None:
         """Bez baterky odpadá palivoměr i nárazník, ale taky maskování: bilance sítě
