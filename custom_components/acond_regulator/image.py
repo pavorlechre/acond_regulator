@@ -44,6 +44,7 @@ from homeassistant.helpers.event import (
 
 from .const import (
     E_ENERGIE_KEY,
+    signal_e_updated,
     ACOND_BIT_DEFROST,
     ACOND_COMP_BIT,
     ACOND_COP,
@@ -1188,9 +1189,22 @@ class MiniTeplotyImage(_VrstvaImage):
     async def async_added_to_hass(self) -> None:
         await ImageEntity.async_added_to_hass(self)
         self._zrus_odklad = None
+        self._chybi_e = False            # kresleno s Energotermou bez TZ (hned po startu)
         self._nastav_aktivni(True)
         self.async_on_remove(async_track_state_change_event(
             self.hass, list(self.UDALOSTI), self._udalost))
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, signal_e_updated(self._entry.entry_id), self._e_tik))
+
+    @callback
+    def _e_tik(self) -> None:
+        """Po startu se okno kreslí dřív, než bilance poprvé spočítá TZ a výkon –
+        oko Výkon by zůstalo 5 min prázdné. Jakmile jsou data, překresli hned."""
+        if self._chybi_e and self._energoterma() is not None:
+            b = self._energoterma().bilance
+            if b.tz is not None and b.dodano is not None:
+                self._chybi_e = False
+                self._obnov()
 
     async def async_will_remove_from_hass(self) -> None:
         await super().async_will_remove_from_hass()
@@ -1228,6 +1242,7 @@ class MiniTeplotyImage(_VrstvaImage):
         e = self._energoterma()
         if e is not None:
             data = await self._data_energie(e)
+            self._chybi_e = data.tz is None or data.vykon is None
             return await self.hass.async_add_executor_job(vykresli_energie, data)
         data = await self._data()
         return await self.hass.async_add_executor_job(vykresli_mini_teploty, data)
