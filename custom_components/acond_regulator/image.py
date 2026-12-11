@@ -43,6 +43,7 @@ from homeassistant.helpers.event import (
 )
 
 from .const import (
+    E_ENERGIE_KEY,
     ACOND_BIT_DEFROST,
     ACOND_COMP_BIT,
     ACOND_COP,
@@ -101,6 +102,7 @@ from .teploty_png import TeplotyData, vykresli as vykresli_teploty
 from .vykon_png import VykonData, vykresli as vykresli_vykon
 from .vykon24_png import Vykon24Data, vykresli as vykresli_vykon24
 from .mini_teploty_png import MiniTeplotyData, vykresli as vykresli_mini_teploty
+from .energie_png import EnergieData, vykresli as vykresli_energie
 from .statistics.accumulator import StatisticsAccumulator
 from .statistics.table_png import render_days, render_table
 
@@ -1216,9 +1218,60 @@ class MiniTeplotyImage(_VrstvaImage):
         self._zrus_odklad = None
         self._obnov()
 
+    def _energoterma(self):
+        d = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id, {})
+        e = d.get("energoterma")
+        return e if e is not None and e.enabled else None
+
     async def _vyrob(self) -> bytes:
+        # Se zapnutou Energotermou je ve zdi „Energie v domě“ (Pavle 11. 12. 2026)
+        e = self._energoterma()
+        if e is not None:
+            data = await self._data_energie(e)
+            return await self.hass.async_add_executor_job(vykresli_energie, data)
         data = await self._data()
         return await self.hass.async_add_executor_job(vykresli_mini_teploty, data)
+
+    async def _data_energie(self, e) -> EnergieData:
+        b = e.bilance
+        konec = dt_util.utcnow().replace(microsecond=0)
+        start = konec - dt.timedelta(hours=MINI_TEPLOTY_HODIN)
+        kroku = MINI_TEPLOTY_HODIN * 60 // TEPLOTY_KROK_MIN
+        casy = [start + dt.timedelta(minutes=TEPLOTY_KROK_MIN * i) for i in range(kroku + 1)]
+        zdroje = {
+            "energie": self._mar_id(E_ENERGIE_KEY),
+            "mistnost": ACOND_INDOOR,
+            "cil": ACOND_ROOM_SET,
+            "cil_mar": self._cil_id(),
+            "tuv": ACOND_BIT_TUV,
+            "odmraz": ACOND_BIT_DEFROST,
+        }
+        historie = await _historie(self.hass, start - dt.timedelta(hours=1),
+                                   [v for v in zdroje.values() if v])
+
+        def rada(klic, prevod=_cislo):
+            eid = zdroje.get(klic)
+            return _prevzorkuj(historie.get(eid, []) if eid else [], casy, prevod)
+
+        zap = lambda s: s == "on"  # noqa: E731
+        tuv = _prevzorkuj_kdykoli(historie.get(ACOND_BIT_TUV, []), casy, zap)
+        odmraz = _prevzorkuj_kdykoli(historie.get(ACOND_BIT_DEFROST, []), casy, zap)
+        bilance = rada("energie")
+        if bilance and b.energie is not None:
+            bilance[-1] = b.energie                  # konec grafu = živá hodnota oka
+        return EnergieData(
+            casy=[dt_util.as_local(c) for c in casy],
+            bilance=bilance,
+            mistnost=rada("mistnost"),
+            cil=_cil_skutecna(rada("cil_mar"), rada("cil")),
+            pas=[bool(a) or bool(o) for a, o in zip(tuv, odmraz)],
+            odmraz=odmraz,
+            vykon=b.dodano,
+            chce=e.chce if e.stav in ("běh", "start") else (0.0 if e.stav == "pauza" else e.chce),
+            tz=b.tz,
+            stop=b.stop,
+            start=b.start,
+        )
 
     async def _data(self) -> MiniTeplotyData:
         # mřížka končí TEĎ (ne na celých 5 min) — po události musí být vidět
