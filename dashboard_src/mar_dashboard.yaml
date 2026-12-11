@@ -1495,6 +1495,73 @@ views:
         nastavit, vypnutí R ho nenuluje. Přídavek k posunu je dočasné zvednutí vody,
         po 24 h sám zmizí. Normální Ekviterma se nemění.</small>
   - type: grid
+    cards:
+    - type: heading
+      heading: Podlaha – Energoterma
+    - type: entities
+      entities:
+      - entity: switch.mar_energoterma
+        name: Energoterma – pro podlahové vytápění
+        icon: mdi:heating-coil
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: switch.mar_energoterma
+        state: 'on'
+      card:
+        type: entities
+        entities:
+        - entity: number.mar_energo_stop
+          name: Pauza, když energie stoupne nad (kWh)
+        - entity: number.mar_energo_start
+          name: Start, když energie klesne pod (kWh)
+        - type: section
+          label: Co se děje
+        - type: attribute
+          entity: switch.mar_energoterma
+          attribute: stav
+          name: Stav
+        - type: attribute
+          entity: switch.mar_energoterma
+          attribute: duvod
+          name: Důvod
+        - entity: sensor.mar_energo_energie
+          name: Energie v domě (+ přebytek, − dluh)
+        - entity: sensor.mar_energo_tz
+          name: Tepelná ztráta domu (TZ)
+        - entity: sensor.mar_energo_dodano
+          name: Dodaný výkon do domu
+        - type: attribute
+          entity: switch.mar_energoterma
+          attribute: chce
+          name: Energoterma chce (kW)
+        - type: attribute
+          entity: switch.mar_energoterma
+          attribute: strop
+          name: Strop výkonu (40014)
+        - type: section
+          label: Dům (nastavuje AI nebo automat)
+        - type: attribute
+          entity: sensor.mar_energo_energie
+          attribute: ua
+          name: Ztráta domu (W/K)
+        - type: attribute
+          entity: sensor.mar_energo_energie
+          attribute: ua_zdroj
+          name: Odkud
+        - type: attribute
+          entity: sensor.mar_energo_energie
+          attribute: odmraz_dnes
+          name: Ztráta odmrazů dnes (kWh)
+    - type: markdown
+      content: <small>Pro podlahové topení, hlavně když stroj nemůže topit pořád (teplo,
+        dobře izolovaný dům). MaR počítá, kolik tepla dům ztrácí a kolik dostal – i
+        ztrátu při odmrazu. TUV ani odmraz bilanci nerozhodí, dluh po nich se dožene
+        výkonem. Když má dům přebytek, dá pauzu dřív, než se přetopí; když dluží,
+        rozjede se. Nastavuješ jen prahy; ztrátu domu nastaví AI nebo se změří sama.
+        Vylučuje se s R-Ekvitermou. Vypnutí a zapnutí vynuluje bilanci (např. po
+        krbu). Normální Ekviterma se nemění.</small>
+  - type: grid
     column_span: 2
     cards:
     - type: conditional
@@ -3922,8 +3989,12 @@ views:
       vertical: false
       tap_action:
         action: toggle
+        confirmation:
+          text: Opravdu přepnout Topí AI? (Zapnuto = AI smí měnit nastavení.)
       icon_tap_action:
         action: toggle
+        confirmation:
+          text: Opravdu přepnout Topí AI? (Zapnuto = AI smí měnit nastavení.)
     - type: picture-entity
       entity: image.mar_topi_ai
       show_state: false
@@ -4023,8 +4094,12 @@ views:
       vertical: false
       tap_action:
         action: toggle
+        confirmation:
+          text: Opravdu přepnout Topí AI? (Zapnuto = AI smí měnit nastavení.)
       icon_tap_action:
         action: toggle
+        confirmation:
+          text: Opravdu přepnout Topí AI? (Zapnuto = AI smí měnit nastavení.)
     - type: tile
       entity: switch.mar_ai_sledovani
       name: Živé sledování (nejdéle 60 min)
@@ -4400,8 +4475,12 @@ views:
       vertical: false
       tap_action:
         action: toggle
+        confirmation:
+          text: Opravdu přepnout Topí AI? (Zapnuto = AI smí měnit nastavení.)
       icon_tap_action:
         action: toggle
+        confirmation:
+          text: Opravdu přepnout Topí AI? (Zapnuto = AI smí měnit nastavení.)
     - type: entities
       entities:
       - type: button

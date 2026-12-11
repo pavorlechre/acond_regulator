@@ -1326,8 +1326,12 @@
       vertical: false
       tap_action:
         action: toggle
+        confirmation:
+          text: Opravdu přepnout Topí AI? (Zapnuto = AI smí měnit nastavení.)
       icon_tap_action:
         action: toggle
+        confirmation:
+          text: Opravdu přepnout Topí AI? (Zapnuto = AI smí měnit nastavení.)
     - type: picture-entity
       entity: image.mar_topi_ai
       show_state: false
