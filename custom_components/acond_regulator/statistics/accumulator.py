@@ -18,8 +18,10 @@ Princip
   (teplo až +65 %, COP 8,7), okamžité hodnoty správné. Ověřeno na Pavlově EVI
   9.–17. 11. 2026: integrace = čítače na 0,1 kWh, motohodiny na minutu.
   Úsek delší než 5 min (výpadek, nedostupná hodnota) se nepřipíše. **Teplo
-  během odmrazu = 0** – okamžitý výkon tam hlásí kladné teplo, čítač Acondu ne
-  a fyzikálně se při odmrazu teplo z vody bere. Při chlazení se neintegruje
+  během odmrazu** – okamžitý výkon tam hlásí kladné teplo, ale fyzikálně se při
+  odmrazu teplo z vody bere: od 0.18.0b46 se počítá kalorimetricky z bilance
+  Energotermy (energo.py, záporné) a jde do COP topení i COP celkem; dokud
+  průtok primáru není změřený, jako dřív 0. Při chlazení se neintegruje
   (chlazení dál z vlastních čítačů).
 * **Denní čítače `eed`/`ted` zůstávají jako kontrolka** (`ctl`): delta-crediting
   jako dřív, ale do samostatného součtu, ne do režimů. V patičce tabulky je
@@ -780,9 +782,14 @@ class StatisticsAccumulator:
         changed = False
         for kind in _POWER_SOURCE:
             p = self._pw[kind]
-            if p is None or p <= 0:
-                continue
             if kind == _KIND_TEP and mode == MODE_DEFROST:
+                # od 0.18.0b46: teplo odmrazu kalorimetricky z bilance Energotermy
+                # (záporné – bere se z vody); bez známého průtoku jako dřív nic
+                energo = getattr(self, "energo", None)
+                p = energo.odmraz_vykon_w() if energo is not None else None
+                if p is None or p == 0:
+                    continue
+            elif p is None or p <= 0:
                 continue
             kwh = p * sec / 3_600_000.0
             day.bucket(kind)[mode] += kwh
@@ -1018,7 +1025,15 @@ class StatisticsAccumulator:
             return None
         tep = self.energy(_KIND_TEP, mode, period)
         el = self.energy(_KIND_EL, mode, period)
-        if tep is None or el is None or el <= 0:
+        if tep is None or el is None:
+            return None
+        if mode == MODE_HEAT:
+            # od 0.18.0b46 (Pavle 11. 12.): odmraz patří k topení – jeho teplo (záporné,
+            # kalorimetricky) i elektřina se počítají do COP topení
+            tep_o = self.energy(_KIND_TEP, MODE_DEFROST, period) or 0.0
+            el_o = self.energy(_KIND_EL, MODE_DEFROST, period) or 0.0
+            tep, el = tep + tep_o, el + el_o
+        if el <= 0:
             return None
         return round(tep / el, 2)
 
@@ -1033,7 +1048,8 @@ class StatisticsAccumulator:
         recs = self._records(period)
         if recs is None:
             return None
-        num = sum(r.tep[MODE_HEAT] + r.tep[MODE_TUV] for r in recs)
+        # teplo odmrazu je od 0.18.0b46 záporné (kalorimetricky) -> sníží čitatel
+        num = sum(r.tep[MODE_HEAT] + r.tep[MODE_TUV] + r.tep[MODE_DEFROST] for r in recs)
         den = sum(
             r.el[MODE_HEAT] + r.el[MODE_TUV] + r.el[MODE_DEFROST] for r in recs
         )
