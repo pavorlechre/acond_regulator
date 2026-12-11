@@ -907,6 +907,7 @@ switch.mar_zebra;zapnuto;Zebra</pre>
       <li><a href="#ekviterma-zapis">Co se opravdu zapíše do čerpadla</a></li>
       <li><a href="#ekviterma-ladeni">Jak křivku vyladit</a></li>
       <li><a href="#ekviterma-radiatory">Radiátory, silné čerpadlo</a></li>
+      <li><a href="#energoterma">Energoterma – pro podlahové vytápění</a></li>
       <li><a href="#tuv-strop-pro">Ohřev vody u řady PRO</a></li>
     </ol>
   </nav>
@@ -1007,6 +1008,22 @@ switch.mar_zebra;zapnuto;Zebra</pre>
     <p>Přednost má vždy Netopit, kameny, Zebra a Den/noc, ohřev vody i FVE topení; R-Ekviterma pak počká. Doporučujeme zapnout i <a href="#sekundar-plus1">Sekundární čerpadlo +1 °C</a>, jinak termostat Acondu vypne oběhové čerpadlo dřív, než MaR stihne udělat pauzu.</p>
     <p>Sekundární čerpadlo +1 °C najdeš přímo nad volbou (a stejné i v Nastavení — platí pro všechny strategie).</p>
     <p>Pod volbou je <strong>R-diagnostika</strong>: stav, co právě brzdí, strop otáček, růst místnosti a kolikrát Acond kompresor vypnul sám (mělo by to být 0). Atributy vypínače navíc ukazují doučený posun křivky, krok k a co se stalo při posledním vyhodnocení (každou celou hodinu a při každé pauze). Graf ukazuje místnost, zpátečku, zapsanou požadovanou, strop a otáčky za 24 hodin. Delší úsek se dá stáhnout jako <a href="#export-dat">data po minutách</a>.</p>
+    <p class="nahoru"><a href="#o-ekviterma">&#8593; Obsah kapitoly</a> &nbsp;·&nbsp; <a href="#obsah">&#8593; Celkový obsah</a></p>
+  </section>
+
+  <section id="energoterma">
+    <h3>Energoterma – pro podlahové vytápění</h3>
+    <p>Volba pro <strong>podlahu</strong>, hlavně když čerpadlo nemůže topit pořád — v teplejších dnech nebo v dobře izolovaném domě, kde je nejmenší výkon stroje větší než ztráta domu. Normální Ekviterma řídí teplotu zpátečky a o pauzách pak rozhoduje Acond až po přetopení podlahy. Energoterma místo toho počítá <strong>energii</strong>: kolik tepla dům ztrácí a kolik ho dostal.</p>
+    <ul>
+      <li><strong>Tepelná ztráta (TZ)</strong> = kolik kW dům právě ztrácí. Spočítá se ze ztráty domu ve W/K (nastaví ji AI, nebo ji MaR po pár dnech změří sám z denní spotřeby tepla) a rozdílu cíle a venkovní teploty.</li>
+      <li><strong>Energie v domě</strong> = kolik tepla dům má navíc (+, přebytek) nebo mu chybí (−, dluh). Ohřev vody a odmrazování ji nerozhodí: teplo do bojleru se do domu nepočítá a teplo, které si odmraz vezme z vody, se odečte (MaR ho změří z teplot vody a průtoku). Dluh po koupání se pak dožene vyšším výkonem. Starší dluh pomalu vyprchává a kotví ho teplota místnosti — rozhoduje, co ukazuje teploměr.</li>
+      <li><strong>Výkon</strong> MaR nastaví stropem slideru tak, aby stroj dával TZ a k tomu dorovnal rozdíl energie. V klidu tedy jede přesně na ztrátu domu.</li>
+      <li><strong>Pauza a start:</strong> když energie stoupne nad práh <em>stop</em> (výchozí +1,5 kWh), MaR zmáčkne <strong>Netopit</strong> podle tvého Režimu vypínání — dřív, než se podlaha přetopí. Když klesne pod práh <em>start</em> (−0,5 kWh), zmáčkne <strong>Topit</strong>. Běh trvá aspoň 2 hodiny, pauza aspoň hodinu. Prahy jsou jediné, co se nastavuje.</li>
+      <li><strong>Okno ve zdi</strong> ve Schématu se zapnutou Energotermou ukazuje <strong>Energii v domě</strong> za 6 hodin s magickým okem (zelená = rovnováha, červená = přebytek nad stop, modrá = dluh pod start), vedle oko <strong>Výkon</strong> se středem na TZ (tučně skutečný výkon, v závorce co Energoterma chce) a dole teplotu místnosti proti cíli. Klid = obě oka zelená.</li>
+      <li><strong>Vynulování:</strong> vypnutí a zapnutí volby vynuluje bilanci — třeba když jsi večer topil v krbu a bilance je mimo. Ztráta domu se nenuluje.</li>
+      <li><strong>Záloha:</strong> když chybí teplota místnosti, data čerpadla nebo ztráta domu ještě není známá, jede dočasně klasická Ekviterma a Stav regulace to napíše.</li>
+    </ul>
+    <p>Platí jen pod strategií <strong>Ekviterma</strong> a vylučuje se s volbou Radiátory, silné čerpadlo. Zebra pod ní funguje. Přednost má Netopit, kameny, ohřev vody i FVE topení. Doporučujeme zapnout <a href="#sekundar-plus1">Sekundární čerpadlo +1 °C</a>, jinak termostat Acondu může vypnout oběhové čerpadlo sám. Bilance (energie, TZ, dodaný výkon) běží i bez volby pod všemi strategiemi a je v <a href="#export-dat">datech po minutách</a>.</p>
     <p class="nahoru"><a href="#o-ekviterma">&#8593; Obsah kapitoly</a> &nbsp;·&nbsp; <a href="#obsah">&#8593; Celkový obsah</a></p>
   </section>
 
