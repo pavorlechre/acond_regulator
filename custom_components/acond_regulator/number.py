@@ -32,6 +32,14 @@ from .const import (
     signal_r_updated,
     R_START_DEFAULT,
     R_START_KEY,
+    E_START_KEY,
+    E_STOP_KEY,
+    E_UA_KEY,
+    E_START_DEFAULT,
+    E_STOP_DEFAULT,
+    E_PRAH_MAX,
+    E_PRAH_STEP,
+    E_UA_MAX,
     ROOM_SET_MAX,
     ROOM_SET_MIN,
     CURVE_KEYS,
@@ -255,6 +263,19 @@ async def async_setup_entry(
     entities.append(RHodnotaNumber(radiatory, entry, R_PRIDAVEK_KEY, "R pridavek",
         0.0, R_PRIDAVEK_MAX, "mdi:timer-plus-outline",
         lambda: radiatory.pridavek, radiatory.async_set_pridavek))
+    # -> number.mar_energo_start / _stop (prahy energie, kWh) a number.mar_energo_ua
+    # (W/K – nastavuje AI nebo soubor; 0 = automat z denních bodů). Pavle 11. 12.:
+    # uživatel v okně nastavuje jen prahy, UA se jen ukazuje.
+    energo = data["energo"]
+    entities.append(FveNumber(energo, entry, E_START_KEY, "Energo start",
+        -E_PRAH_MAX, 0.0, E_PRAH_STEP, E_START_DEFAULT,
+        "kWh", "mdi:arrow-collapse-down", energo.set_start))
+    entities.append(FveNumber(energo, entry, E_STOP_KEY, "Energo stop",
+        0.0, E_PRAH_MAX, E_PRAH_STEP, E_STOP_DEFAULT,
+        "kWh", "mdi:arrow-collapse-up", energo.set_stop))
+    entities.append(FveNumber(energo, entry, E_UA_KEY, "Energo ua",
+        0.0, E_UA_MAX, 1.0, 0.0,
+        "W/K", "mdi:home-thermometer-outline", energo.set_ua))
     async_add_entities(entities)
 
 

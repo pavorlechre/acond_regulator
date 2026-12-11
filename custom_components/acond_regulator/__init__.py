@@ -37,6 +37,8 @@ from .minimum import MinimumController
 from .okna_teploty import OknaTeplotyController
 from .pokojovka import PokojovkaOwner
 from .radiatory import RadiatoryController
+from .energo import EnergoBilance
+from .energoterma import EnergotermaController
 from .tuv_strop import TuvStropController
 from .profily import ProfilyManager
 from .runstate import RunState
@@ -212,6 +214,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     radiatory = RadiatoryController(hass, entry, coordinator, run, seq, fve)
     coordinator.r_ctrl = radiatory
     await radiatory.async_load()
+    # Energoterma: krok 0 = bilance domu pod všemi strategiemi (nic neřídí), krok 1 =
+    # řízení podlahy podle bilance (přepínač v okně Ekviterma, vylučuje se s R).
+    energo = EnergoBilance(hass, entry, coordinator)
+    await energo.async_load()
+    stats.energo = energo          # Statistika: teplo odmrazů kalorimetricky (záporné)
+    energoterma = EnergotermaController(hass, entry, coordinator, run, seq, energo)
+    coordinator.e_ctrl = energoterma
+    await energoterma.async_load()
     # Řada PRO drží strop 40014 i při TUV -> po dobu TUV ho uvolníme na maximum,
     # odchodem z MaR taky maximum (Pavle 15. 11. 2026). Grandis: nic nedělá.
     tuv_strop = TuvStropController(hass, entry, coordinator)
@@ -236,6 +246,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "topeni": topeni,
         "profily": profily,
         "radiatory": radiatory,
+        "energo": energo,
+        "energoterma": energoterma,
         "tuv_strop": tuv_strop,
         # Export dat po minutách (okno Statistika) – jen na stisk, žádný tik
         "export": export,
@@ -270,6 +282,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # systému jsou obě volání no-op.
         await topeni.async_restore_borrow()
         await radiatory.async_release()               # vrať slider 40014 uživateli (no-op bez půjčky)
+        await energoterma.async_release()             # totéž za Energotermu
         await minimum.async_restore_originals()
         await minimum.async_deactivate()              # vrátí registry (no-op když nic nedrží)
         await zebra.async_disable(resume_heating=False)  # mimo Standard kámen nepouštět
@@ -329,6 +342,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # R-Ekviterma až teď: posun +1 °C je srovnaný, strategie i vypínač obnovené.
     await radiatory.async_start()
+    await energo.async_start()
+    await energoterma.async_start()
     await tuv_strop.async_start()
 
     # POJISTKA: 40008 platí jen v Typu regulace Standard. Jakmile Acond přepne
@@ -371,6 +386,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 data["profily"].shutdown()
             if data.get("radiatory") is not None:
                 data["radiatory"].shutdown()
+            if data.get("energoterma") is not None:
+                data["energoterma"].shutdown()
+            if data.get("energo") is not None:
+                data["energo"].shutdown()
             if data.get("tuv_strop") is not None:
                 data["tuv_strop"].shutdown()
             if data.get("pokojovka") is not None:

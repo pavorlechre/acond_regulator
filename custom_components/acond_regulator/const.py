@@ -1138,6 +1138,55 @@ def signal_r_updated(entry_id: str) -> str:
     return f"{DOMAIN}_r_updated_{entry_id}"
 
 
+# --- Energoterma (Pavle 9.–11. 12. 2026) -------------------------------------
+# Krok 0 (energo.py, VŠECHNY strategie, nic neřídí): energetická bilance domu.
+#   TZ = UA × (cíl − venku teď)  [kW]; UA nastaví AI (number.mar_energo_ua), 0 = automat
+#   z denních bodů (denní teplo / průměr ΔT). Dodané teplo = okamžitý výkon (30028),
+#   v TUV 0, v odmrazu kalorimetricky K × (výstup − zpátečka − offset) s konstantou
+#   průtoku z běhu PŘED odmrazem (otáčky čerpadla nezměněné – Pavle 9. 12.).
+#   Dluh = ∫(TZ − dodáno), plynule zapomíná (τ ≈ podlaha, 4 h); energie v domě
+#   E = −(dluh + C × (cíl − místnost)), C = UA × 200 h. Nahoru přebytek, dolů dluh.
+#   Bilance je vždy reálná – předpověď do ní nikdy nevstupuje (Pavle 11. 12.).
+# Krok 1 (energoterma.py): přepínač v okně Ekviterma „Pro podlahové vytápění",
+#   vylučuje se s R. Výkon P = TZ + k × (0 − E) přes strop 40014 + návnada na 40008;
+#   E nad stop -> pauza kamenem Netopit, E pod start -> kámen Topit. Zapnutí nuluje dluh.
+E_SWITCH_KEY = "energoterma"                  # -> switch.mar_energoterma
+E_START_KEY = "energo_start"                  # -> number.mar_energo_start (kWh, záporné)
+E_STOP_KEY = "energo_stop"                    # -> number.mar_energo_stop (kWh)
+E_UA_KEY = "energo_ua"                        # -> number.mar_energo_ua (W/K, 0 = automat)
+E_ENERGIE_KEY = "energo_energie"              # -> sensor.mar_energo_energie (kWh)
+E_TZ_KEY = "energo_tz"                        # -> sensor.mar_energo_tz (kW)
+E_DODANO_KEY = "energo_dodano"                # -> sensor.mar_energo_dodano (kW do domu)
+E_START_DEFAULT = -0.5
+E_STOP_DEFAULT = 1.5
+E_PRAH_MAX = 5.0
+E_PRAH_STEP = 0.1
+E_UA_MAX = 1000.0
+E_TIK_S = 30                 # tik bilance i řízení
+E_MEZERA_S = 300             # delší úsek (výpadek) se do bilance nepřipíše
+E_ZAPOMINANI_S = 4 * 3600    # dluh vyprchává s časovou konstantou podlahy
+E_DLUH_MAX = 10.0            # pojistka dluhu ±kWh
+E_C_HODIN = 200.0            # kapacita domu C ≈ UA × 200 h (simulace 11. 12.)
+E_K_DOROVNANI = 0.5          # kW na kWh rozdílu energie
+E_NAVNADA = 2.0              # 40008 = skutečná zpátečka + tohle (Acond tlačí do stropu)
+E_PERIODA_S = 300            # krok stropu 40014
+E_CAP_ZISK = 0.7             # jakou část rozdílu výkonu dorovnat jedním krokem
+E_KW_NA_JEDNOTKU = 0.001     # odhad kW na jednotku 40014 (W u PRO, ot/min ~0,8 W)
+E_MIN_BEH_S = 7200           # nejkratší běh před pauzou
+E_MIN_PAUZA_S = 3600         # nejkratší pauza
+E_PRUTOK_MIN_VZORKU = 60     # konstanta průtoku: aspoň tolik minut běhu
+E_PRUTOK_POLOCAS_MIN = 360   # …s poločasem zapomínání 6 h běhu
+E_UA_DNU = 14                # automat UA z posledních 14 denních bodů
+E_UA_DNU_MIN = 3
+E_BOD_HODIN_MIN = 20         # denní bod jen s aspoň 20 h dat
+E_STORE_VERSION = 1
+
+
+def signal_e_updated(entry_id: str) -> str:
+    """Dispatcher signál Energotermy (bilance + řízení -> switch/number/sensor/obrázek)."""
+    return f"{DOMAIN}_e_updated_{entry_id}"
+
+
 # --- Export dat po minutách (Statistika) ------------------------------------
 # Obecný ladicí export (zamčeno 9.–10. 11. 2026): tlačítko vyrobí CSV z historie
 # HA po minutách za zvolenou délku a uloží ho do config/www/mar_export/; odkaz ke

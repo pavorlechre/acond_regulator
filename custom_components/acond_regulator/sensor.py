@@ -58,6 +58,10 @@ from .const import (
     signal_seq_updated,
     signal_topeni_updated,
     signal_r_updated,
+    signal_e_updated,
+    E_ENERGIE_KEY,
+    E_TZ_KEY,
+    E_DODANO_KEY,
     signal_export_updated,
     signal_topi_ai_updated,
     signal_zebra_updated,
@@ -141,6 +145,14 @@ async def async_setup_entry(
             ExportStavSensor(data["export"], entry),
             TopiAiStavSensor(data["topi_ai"], entry),      # -> sensor.mar_ai_stav
             TopiAiZpravaSensor(data["topi_ai"], entry),    # -> sensor.mar_ai_zprava
+            # Energoterma – bilance domu (krok 0, všechny strategie)
+            EnergoSensor(data["energo"], data["energoterma"], entry, E_ENERGIE_KEY,
+                         "Energo energie", lambda b: b.energie, "kWh", None,
+                         "mdi:home-battery-outline", atributy=True),
+            EnergoSensor(data["energo"], None, entry, E_TZ_KEY, "Energo tz",
+                         lambda b: b.tz, "kW", SensorDeviceClass.POWER, "mdi:home-export-outline"),
+            EnergoSensor(data["energo"], None, entry, E_DODANO_KEY, "Energo dodano",
+                         lambda b: b.dodano, "kW", SensorDeviceClass.POWER, "mdi:home-import-outline"),
         ]
         + build_statistics_sensors(stats, entry)
     )
@@ -657,6 +669,9 @@ class StavSensor(SensorEntity):
         r_ctrl = getattr(self.coordinator, "r_ctrl", None)
         r_clause = r_ctrl.veta() if r_ctrl is not None else None
         veta = veta + (f" · {r_clause}" if r_clause else "")
+        e_ctrl = getattr(self.coordinator, "e_ctrl", None)
+        e_clause = e_ctrl.veta() if e_ctrl is not None else None
+        veta = veta + (f" · {e_clause}" if e_clause else "")
         return {
             # dva klíčové booly
             "topi": t["topi"],
@@ -702,6 +717,9 @@ class StavSensor(SensorEntity):
             # Topí AI – kdy naposledy změnila nastavení (řádek ve Stavu regulace, 3 dny)
             "ai_nastaveno": getattr(self.coordinator, "ai_nastaveno", None),
             "radiatory_veta": r_clause,
+            # Energoterma (podlaha, energetická bilance)
+            "energoterma": e_ctrl.as_attr() if e_ctrl is not None else None,
+            "energoterma_veta": e_clause,
             # vlajka tvrdého stopu: drží se, dokud uživatel master zase nezapne.
             # Dashboard na ni věší podmínku „ukaž nastavení", jinak se karta se stropy
             # otevře a hned zavře (je podmíněná masterem, který si strop sám shodil).
@@ -711,6 +729,59 @@ class StavSensor(SensorEntity):
             # hotová věta pro tiskárnu (+ přípona FVE, když master jede)
             "veta": veta,
         }
+
+class EnergoSensor(SensorEntity):
+    """Bilance domu (energo.py): energie v domě, TZ, dodaný výkon. Překresluje se
+    na signal_e_updated (tik á 30 s). sensor.mar_energo_energie nese v atributech
+    celou bilanci (dluh, člen místnosti, UA a jeho zdroj, denní body, odmraz dnes)."""
+
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    # do historie jen dluh a UA (export); zbytek se mění á 30 s a nafukoval by databázi
+    _unrecorded_attributes = frozenset({
+        "body", "prutok_kw_k", "offset_cidel", "c_dom", "ua_auto", "teplo_dnes",
+        "odmraz_dnes", "mistnost_clen", "tz", "dodano", "chce", "stav", "energoterma",
+        "start", "stop", "ua_zdroj",
+    })
+
+    def __init__(self, bilance, energoterma, entry: ConfigEntry, key: str, name: str,
+                 value_fn, unit: str, device_class, icon: str, atributy: bool = False) -> None:
+        self._b = bilance
+        self._e = energoterma
+        self._entry = entry
+        self._value_fn = value_fn
+        self._atributy = atributy
+        self._attr_name = name
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        self._attr_icon = icon
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_e_updated(self._entry.entry_id), self.async_write_ha_state
+            )
+        )
+
+    @property
+    def native_value(self):
+        v = self._value_fn(self._b)
+        return None if v is None else round(v, 2)
+
+    @property
+    def extra_state_attributes(self) -> dict | None:
+        if not self._atributy:
+            return None
+        a = self._b.as_attr()
+        if self._e is not None:
+            a["energoterma"] = self._e.enabled
+            a["chce"] = None if self._e.chce is None else round(self._e.chce, 2)
+            a["stav"] = self._e.stav
+        return a
+
 
 class FveReadSensor(SensorEntity):
     """Čtecí senzor FVE (průměr přetoku / mirror baterie / mirror PV). Čte hodnotu

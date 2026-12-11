@@ -131,6 +131,11 @@ class MarCoordinator(DataUpdateCoordinator[RegulatorResult]):
         self.r_owns: bool = False
         self.r_target: float | None = None
         self.r_ctrl = None                                   # RadiatoryController (jen pro okno)
+        # Energoterma (energoterma.py) – stejně jako R: drží 40008 i 40014, coordinator
+        # nezapisuje (kromě útlumu). R a Energoterma se vylučují (přepínače).
+        self.e_owns: bool = False
+        self.e_target: float | None = None
+        self.e_ctrl = None                                   # EnergotermaController (jen pro okno)
 
         # buffer minulé venkovní teploty (version-proof, přežije restart)
         self._buffer: list[list] = []
@@ -233,6 +238,8 @@ class MarCoordinator(DataUpdateCoordinator[RegulatorResult]):
             res.target = self.minimum_target
         elif self.r_owns:
             res.target = self.r_target
+        elif self.e_owns:
+            res.target = self.e_target
         else:
             res.target = self._clamp(res.return_final + offset)
 
@@ -255,6 +262,7 @@ class MarCoordinator(DataUpdateCoordinator[RegulatorResult]):
             and not hands_off
             and (not minimum or utlum)
             and (not self.r_owns or utlum)
+            and (not self.e_owns or utlum)
             and not self.topeni_owns
             and not res.summer
             and not res.tuv

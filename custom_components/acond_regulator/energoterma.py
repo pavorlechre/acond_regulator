@@ -1,0 +1,450 @@
+"""Energoterma – krok 1: řízení podlahového topení podle energetické bilance.
+
+Přepínač v okně Ekviterma „Pro podlahové vytápění" (switch.mar_energoterma),
+vylučuje se s R-Ekvitermou. Jen pod strategií Ekviterma a v Typu regulace Standard.
+Bilanci počítá energo.py (krok 0) pod všemi strategiemi – tady se z ní jen řídí.
+
+JAK (Pavle 9.–11. 12. 2026, simulace Lukyno/Honza – claude/PODLAHA_BILANCE.md)
+-------------------------------------------------------------------------------
+- Výkon, který Energoterma chce: P = TZ + k × (0 − E), k = 0,5 kW/kWh. Klid = výkon
+  na TZ, energie na nule (obě oka ve zdi zelená).
+- Výkon se drží STROPEM 40014: á 5 min strop += (P − skutečný) / (kW na jednotku),
+  kolem minima a slideru. 40008 = návnada (skutečná zpátečka + 2 K, nejvýš Strop
+  zpátečky) -> Acond tlačí do stropu a na +2 °C sám nevypne.
+- E nad prahem stop (a běh aspoň 2 h) -> pauza KAMENEM NETOPIT (podle Režimu
+  vypínání – uživatel si volí TUV a protáčení). E pod prahem start (a pauza aspoň
+  1 h) -> kámen Topit, strop z minima. Pauzu, kterou přebil jiný kámen (uživatel,
+  Zebra, Den/noc), Energoterma sama neukončí. Zebra pod Energotermou funguje
+  (zatím) – pro bilanci je její pauza jako TUV.
+- TUV a odmraz: nic nepíše, bilance běží dál; po TUV 3 min žádaná na Strop
+  zpátečky (zbytek z bojleru), pak zase návnada. Řadě PRO strop na TUV uvolní
+  tuv_strop.py.
+- Výpadek čidla místnosti / Modbusu / neznámá TZ -> dočasně klasická Ekviterma
+  (slider vrácen, 40008 píše coordinator) + věta ve Stavu regulace.
+- Zapnutí vynuluje dluh (přepnutí na Ekvitermu a zpět = nulování, např. po krbu).
+- Odchod (vypínač, jiná strategie, Bez MaR, mimo Standard) vrátí slider uživateli.
+
+PŘEDNOSTI jako u R: kámen (suspend_write), útlum Netopit, FVE Topení (topeni_owns),
+léto, vypnutý zápis -> Energoterma mlčí. Coordinator pod ní nezapisuje 40008 (e_owns).
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from datetime import timedelta
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.helpers.storage import Store
+
+from . import slider
+from .const import (
+    ACOND_BIT_DEFROST,
+    ACOND_BIT_TUV,
+    ACOND_CAPACITY,
+    ACOND_COMP_BIT,
+    ACOND_HP_ON,
+    ACOND_INDOOR,
+    ACOND_RETURN_ACT,
+    ACOND_RETURN_READBACK,
+    ACOND_RPM,
+    ACOND_SUMMER,
+    ACOND_TARGET,
+    BOOST,
+    DOMAIN,
+    E_CAP_ZISK,
+    E_K_DOROVNANI,
+    E_KW_NA_JEDNOTKU,
+    E_MIN_BEH_S,
+    E_MIN_PAUZA_S,
+    E_NAVNADA,
+    E_PERIODA_S,
+    E_STORE_VERSION,
+    E_TIK_S,
+    R_PO_TUV_DRZ_S,
+    R_PO_TUV_OKNO_S,
+    STRATEGY_EKVITERM,
+    signal_e_updated,
+)
+
+_LOGGER = logging.getLogger(__name__)
+_UNKNOWN = ("unknown", "unavailable", "", None)
+
+STAV_VYP = "vypnuto"
+STAV_JINA = "jiná strategie"
+STAV_CEKA = "čeká"
+STAV_BEH = "běh"
+STAV_PAUZA = "pauza"
+STAV_START = "start"
+STAV_TUV = "TUV/odmraz"
+STAV_FVE = "vede FVE Topení"
+STAV_ZALOHA = "záloha – klasická Ekviterma"
+
+
+def chce_vykon(tz: float, energie: float, e_cil: float = 0.0) -> float:
+    """P = TZ + k × (E_cíl − E) [kW] – před omezením na minimum a slider."""
+    return tz + E_K_DOROVNANI * (e_cil - energie)
+
+
+class EnergotermaController:
+    """Smyčka Energotermy. Zapíná ji switch.mar_energoterma."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator, run, seq,
+                 bilance) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.coordinator = coordinator
+        self.run = run
+        self.seq = seq
+        self.bilance = bilance
+        self._store: Store = Store(hass, E_STORE_VERSION, f"{DOMAIN}_energoterma_{entry.entry_id}")
+
+        self.enabled = False
+        self._held = False
+        self._orig_cap: float | None = None
+        self._paused = False
+        self._pause_since = 0.0
+        self._run_since = 0.0
+        self._last_step = 0.0
+        self._frozen = False
+        self._frozen_tuv = False
+        self._tuv_konec = -1e9
+        self._navnada: float | None = None
+        self._vykon: list[tuple[float, float]] = []   # (monotonic, kW) běhu bez TUV/odmrazu
+        self._was_running = False
+        self._busy = False
+        self._unsubs: list = []
+
+        self.stav = STAV_VYP
+        self.duvod: str | None = None
+        self.chce: float | None = None
+        self.zadana: float | None = None
+
+    # ------------------------------------------------------------------ #
+    def as_attr(self) -> dict:
+        r = lambda v: None if v is None else round(v, 2)  # noqa: E731
+        return {
+            "aktivni": self.enabled,
+            "stav": self.stav,
+            "duvod": self.duvod,
+            "chce": r(self.chce),
+            "vykon": r(self.bilance.dodano),
+            "tz": r(self.bilance.tz),
+            "energie": r(self.bilance.energie),
+            "strop": self._num(ACOND_CAPACITY) if self._held else None,
+            "zapsana_zadana": self.zadana,
+        }
+
+    def veta(self) -> str | None:
+        if not self.enabled or self.stav in (STAV_VYP, STAV_JINA):
+            return None
+        cz = lambda v: "—" if v is None else f"{float(v):+.1f}".replace(".", ",").replace("-", "−")  # noqa: E731
+        kw = lambda v: "—" if v is None else f"{float(v):.1f}".replace(".", ",")  # noqa: E731
+        e = self.bilance.energie
+        if self.stav == STAV_PAUZA:
+            return f"Energoterma · pauza, energie {cz(e)} kWh, start pod {cz(self.bilance.start)}"
+        if self.stav == STAV_BEH:
+            return (f"Energoterma · běh {kw(self.bilance.dodano)} kW (chce {kw(self.chce)}), "
+                    f"energie {cz(e)} kWh, pauza nad {cz(self.bilance.stop)}")
+        if self.stav == STAV_ZALOHA:
+            return f"Energoterma · {self.stav}" + (f" ({self.duvod})" if self.duvod else "")
+        return f"Energoterma · {self.stav}" + (f" – {self.duvod}" if self.duvod else "")
+
+    async def async_set_enabled(self, value: bool) -> None:
+        value = bool(value)
+        if value and not self.enabled:
+            self.bilance.nuluj()                     # zapnutí = nulování bilance
+        self.enabled = value
+        if not self.enabled:
+            await self.async_release()
+        await self._tick()
+
+    async def async_load(self) -> None:
+        data = await self._store.async_load()
+        if data and data.get("held"):
+            self._held = True
+            self._orig_cap = data.get("orig")
+
+    async def _save(self) -> None:
+        await self._store.async_save({"held": self._held, "orig": self._orig_cap})
+
+    async def async_start(self) -> None:
+        self._unsubs.append(async_track_time_interval(
+            self.hass, self._on_time, timedelta(seconds=E_TIK_S)))
+        self._unsubs.append(async_track_state_change_event(
+            self.hass, [ACOND_COMP_BIT, ACOND_BIT_TUV, ACOND_BIT_DEFROST, ACOND_INDOOR],
+            self._on_event))
+        await self._tick()
+
+    def shutdown(self) -> None:
+        for u in self._unsubs:
+            u()
+        self._unsubs.clear()
+
+    async def async_release(self, zaloha: str | None = None) -> None:
+        """Odchod (nebo záloha): vrať slider, uvolni 40008 ekvitermě."""
+        self.coordinator.e_owns = False
+        self.coordinator.e_target = None
+        self._paused = False
+        self.chce = None
+        if self._held:
+            self._held = False
+            await slider.async_vrat(self.hass, ACOND_CAPACITY, self._orig_cap, "Energoterma",
+                                    nula_max=True)
+            self._orig_cap = None
+            await self._save()
+            await self.coordinator.async_request_refresh()
+        if zaloha:
+            self.stav, self.duvod = STAV_ZALOHA, zaloha
+        else:
+            self.stav = STAV_VYP if not self.enabled else STAV_JINA
+            self.duvod = None
+        self._notify()
+
+    # ------------------------------------------------------------------ #
+    @callback
+    def _on_time(self, _now) -> None:  # noqa: ANN001
+        self.hass.async_create_task(self._tick())
+
+    @callback
+    def _on_event(self, _event) -> None:  # noqa: ANN001
+        self.hass.async_create_task(self._tick())
+
+    def _drzi(self) -> bool:
+        return (self.enabled and self.coordinator.strategy == STRATEGY_EKVITERM
+                and self.coordinator.is_standard())
+
+    async def _tick(self) -> None:
+        if self._busy:
+            return
+        self._busy = True
+        try:
+            await self._krok()
+        finally:
+            self._busy = False
+            self._notify()
+
+    async def _krok(self) -> None:  # noqa: C901
+        c = self.coordinator
+        if not self._drzi():
+            if self._held or c.e_owns:
+                await self.async_release()
+            else:
+                self.stav = STAV_VYP if not self.enabled else STAV_JINA
+            return
+        if getattr(c, "topeni_owns", False):
+            c.e_owns = False
+            self.stav = STAV_FVE
+            return
+
+        b = self.bilance
+        room = self._num(ACOND_INDOOR)
+        ret = self._num(ACOND_RETURN_ACT)
+        lo, hi = self._rozsah()
+        chybi = []
+        if room is None:
+            chybi.append("chybí teplota místnosti")
+        if ret is None or lo is None or hi is None:
+            chybi.append("chybí data Aconda")
+        if b.tz is None or b.energie is None:
+            chybi.append("TZ zatím neznámá" if b.ua is None else "bilance bez dat")
+        if chybi:
+            if self._held or c.e_owns:
+                await self.async_release(zaloha=", ".join(chybi))
+            else:
+                self.stav, self.duvod = STAV_ZALOHA, ", ".join(chybi)
+            return
+
+        if not self._held:
+            self._orig_cap = self._num(ACOND_CAPACITY)
+            self._held = True
+            self._paused = False
+            await self._save()
+            akt = self._num(ACOND_RPM) if self.run.kompresor_bezi is True else None
+            await self._set_cap(max(lo, akt) if akt is not None else lo)
+            self._last_step = time.monotonic()
+        c.e_owns = True
+
+        now = time.monotonic()
+        e = b.energie
+        self.chce = chce_vykon(b.tz, e)
+
+        # --- vlastní pauza (kámen Netopit podle Režimu vypínání) ---
+        if self._paused:
+            if self.seq.last_origin != "e":
+                self._paused = False                 # pauzu přebil jiný kámen – už není naše
+            else:
+                self.duvod = None
+                if (not c.suspend_write and c.write_enabled and e <= b.start
+                        and now - self._pause_since >= E_MIN_PAUZA_S):
+                    await self._set_cap(lo)
+                    self._paused = False
+                    self._last_step = now
+                    self.seq.fire_start(origin="e")
+                    self.stav = STAV_START
+                    return
+                self.stav = STAV_PAUZA
+                return
+
+        # mlčí, drží půjčku
+        if (not c.write_enabled or c.suspend_write or c.utlum_pz is not None
+                or self._on(ACOND_SUMMER) or self._off(ACOND_HP_ON)):
+            self.stav = STAV_CEKA
+            self.duvod = None
+            return
+
+        tuv = self._on(ACOND_BIT_TUV)
+        if tuv or self._on(ACOND_BIT_DEFROST):
+            self._was_running = True             # TUV/odmraz není nový start
+            self._frozen = True
+            self._frozen_tuv = self._frozen_tuv or tuv
+            self.stav = STAV_TUV
+            self._vykon.clear()
+            return
+        if self._frozen:
+            self._frozen = False
+            if self._frozen_tuv:
+                self._tuv_konec = now
+                self._last_step = 0.0                # po TUV hned krok stropu podle dluhu
+            self._frozen_tuv = False
+            self._navnada = None
+
+        bezi = self.run.kompresor_bezi is True
+        po_tuv = now - self._tuv_konec < R_PO_TUV_OKNO_S
+        if bezi and not self._was_running:
+            self._run_since = now
+        self._was_running = bezi
+
+        # --- energie nad stop -> pauza ---
+        if e >= b.stop:
+            if bezi and now - self._run_since >= E_MIN_BEH_S and not self.seq.busy:
+                self._vykon.clear()
+                self._was_running = False
+                self._paused = True
+                self._pause_since = now
+                self.stav = STAV_PAUZA
+                self.duvod = None
+                await self._set_cap(lo)
+                self.seq.fire_stop(origin="e")
+                return
+            if not bezi and not po_tuv:
+                # stojí (Acond sám, cizí kámen) a energie je navrchu: nelákej start
+                self.stav = STAV_CEKA
+                self.duvod = "energie nad stopem"
+                return
+
+        # --- kompresor stojí: start, když dům dluží ---
+        if not bezi:
+            self._vykon.clear()
+            self.stav = STAV_START
+            if po_tuv:
+                self.duvod = "po TUV, čeká na Acond"
+            elif e > b.start:
+                self.stav = STAV_CEKA
+                self.duvod = "energie v pásmu, stojí"
+                return
+            else:
+                self.duvod = None
+                await self._set_cap(lo)
+            await self._write_target(self._clamp(ret + BOOST))
+            return
+
+        # --- 3 min po TUV: žádaná na strop zpátečky (zbytek z bojleru proteče) ---
+        if now - self._tuv_konec < R_PO_TUV_DRZ_S:
+            self.stav = STAV_BEH
+            self.duvod = "po TUV"
+            await self._write_target(self._clamp(c.strop_zp))
+            return
+
+        # --- běh: strop podle chtěného výkonu ---
+        self.stav = STAV_BEH
+        self.duvod = None
+        if b.dodano is not None and not self._on(ACOND_BIT_DEFROST):
+            self._vykon.append((now, b.dodano))
+        self._vykon = [v for v in self._vykon if now - v[0] <= E_PERIODA_S]
+        tvrda = ret >= c.strop_zp - 1
+        cap = self._num(ACOND_CAPACITY)
+        if cap is not None and now - self._last_step >= E_PERIODA_S:
+            self._last_step = now
+            if tvrda:
+                self.duvod = "strop zpátečky"
+                await self._set_cap(max(lo, cap - (hi - lo) * 0.1))
+            elif self._vykon:
+                p_akt = sum(v for _t, v in self._vykon) / len(self._vykon)
+                novy = cap + E_CAP_ZISK * (self.chce - p_akt) / E_KW_NA_JEDNOTKU
+                await self._set_cap(min(hi, max(lo, novy)))
+            self._navnada = None
+        if self._navnada is None:
+            self._navnada = round(ret + E_NAVNADA, 1)
+        await self._write_target(self._clamp(self._navnada))
+
+    # ------------------------------------------------------------------ #
+    def _rozsah(self) -> tuple[float | None, float | None]:
+        return self._attr(ACOND_CAPACITY, "min"), self._attr(ACOND_CAPACITY, "max")
+
+    def _clamp(self, v: float) -> float:
+        lo = self._attr(ACOND_TARGET, "min")
+        hi = self._attr(ACOND_TARGET, "max")
+        v = min(v, self.coordinator.strop_zp)
+        if hi is not None:
+            v = min(v, hi)
+        if lo is not None:
+            v = max(v, lo)
+        return round(v, 1)
+
+    async def _set_cap(self, value: float) -> None:
+        step = self._attr(ACOND_CAPACITY, "step") or 1.0
+        v = round(round(value / step) * step, 1)
+        cur = self._num(ACOND_CAPACITY)
+        if cur is not None and abs(cur - v) < step / 2:
+            return
+        await self._set(ACOND_CAPACITY, v)
+
+    async def _write_target(self, value: float) -> None:
+        self.zadana = value
+        self.coordinator.e_target = value
+        readback = self._num(ACOND_RETURN_READBACK)
+        if readback is not None and round(readback, 1) == round(value, 1):
+            return
+        if self.coordinator.suspend_write:
+            return
+        await self._set(ACOND_TARGET, value)
+
+    async def _set(self, entity_id: str, value: float) -> None:
+        await self.hass.services.async_call(
+            "number", "set_value", {"entity_id": entity_id, "value": value}, blocking=True)
+
+    def _notify(self) -> None:
+        async_dispatcher_send(self.hass, signal_e_updated(self.entry.entry_id))
+
+    def _off(self, entity_id: str) -> bool:
+        st = self.hass.states.get(entity_id)
+        return st is not None and st.state == "off"
+
+    def _on(self, entity_id: str) -> bool:
+        st = self.hass.states.get(entity_id)
+        return st is not None and st.state == "on"
+
+    def _num(self, entity_id: str) -> float | None:
+        st = self.hass.states.get(entity_id)
+        if st is None or st.state in _UNKNOWN:
+            return None
+        try:
+            return float(st.state)
+        except (ValueError, TypeError):
+            return None
+
+    def _attr(self, entity_id: str, attr: str) -> float | None:
+        st = self.hass.states.get(entity_id)
+        if st is None:
+            return None
+        try:
+            return float(st.attributes.get(attr))
+        except (ValueError, TypeError):
+            return None

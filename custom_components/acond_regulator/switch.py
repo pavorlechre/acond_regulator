@@ -22,6 +22,7 @@ from .const import (
     PROFIL_NACIST_FVE_KEY,
     PROFIL_ULOZIT_FVE_KEY,
     R_SWITCH_KEY,
+    E_SWITCH_KEY,
     SEKUNDAR_PLUS1_KEY,
     TOPENI_MASTER_KEY,
     TOPENI_BATT_DISPOS_KEY,
@@ -38,6 +39,7 @@ from .const import (
     signal_okna_updated,
     signal_profily_updated,
     signal_r_updated,
+    signal_e_updated,
     signal_vrstva_vykon,
     signal_zebra_updated,
 )
@@ -67,7 +69,8 @@ async def async_setup_entry(
                             "Profil nacist fve", data["profily"].set_nacist_fve),
             VrstvaVykonSwitch(hass, entry),
             SekundarPlus1Switch(data["pokojovka"], data["dovolena"], entry),
-            RadiatorySwitch(data["radiatory"], entry),
+            RadiatorySwitch(data["radiatory"], entry, data.get("energoterma")),
+            EnergotermaSwitch(data["energoterma"], data["radiatory"], entry),
             TopiAiHnedSwitch(data["topi_ai"], entry),      # -> switch.mar_ai_hned
             TopiAiHlavniSwitch(data["topi_ai"], entry),    # -> switch.mar_topi_ai
             TopiAiSledovaniSwitch(data["topi_ai"], entry), # -> switch.mar_ai_sledovani
@@ -377,8 +380,9 @@ class RadiatorySwitch(RestoreEntity, SwitchEntity):
     _attr_name = "Ekviterma radiatory"
     _attr_icon = "mdi:radiator"
 
-    def __init__(self, radiatory, entry: ConfigEntry) -> None:
+    def __init__(self, radiatory, entry: ConfigEntry, energoterma=None) -> None:
         self._r = radiatory
+        self._e = energoterma
         self._attr_unique_id = f"{entry.entry_id}_{R_SWITCH_KEY}"
         self._attr_device_info = device_info(entry.entry_id)
 
@@ -407,11 +411,69 @@ class RadiatorySwitch(RestoreEntity, SwitchEntity):
         return self._r.as_attr()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
+        # R a Energoterma se vylučují (Pavle 11. 12. 2026)
+        if self._e is not None and self._e.enabled:
+            await self._e.async_set_enabled(False)
         await self._r.async_set_enabled(True)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._r.async_set_enabled(False)
+        self.async_write_ha_state()
+
+
+class EnergotermaSwitch(RestoreEntity, SwitchEntity):
+    """Volba „Energoterma – pro podlahové vytápění“ (Pavle 11. 12. 2026).
+
+    Vrstva pod strategií Ekviterma: výkon podle energetické bilance domu (strop
+    40014 + návnada 40008), pauza a start podle prahů energie. Vylučuje se s R.
+    Zapnutí vynuluje bilanci (přepnutí na Ekvitermu a zpět = nulování po krbu).
+    Atributy: stav, důvod, chtěný a skutečný výkon, TZ, energie.
+
+    -> switch.mar_energoterma"""
+
+    _attr_has_entity_name = True
+    _attr_name = "Energoterma"
+    _attr_icon = "mdi:heating-coil"
+
+    def __init__(self, energoterma, radiatory, entry: ConfigEntry) -> None:
+        self._e = energoterma
+        self._r = radiatory
+        self._attr_unique_id = f"{entry.entry_id}_{E_SWITCH_KEY}"
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None:
+            # jen příznak (bez nulování bilance – restart HA není nové zapnutí)
+            self._e.enabled = last.state == "on"
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_e_updated(self._e.entry.entry_id), self._refresh
+            )
+        )
+
+    @callback
+    def _refresh(self) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def is_on(self) -> bool:
+        return self._e.enabled
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return self._e.as_attr()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        if self._r.enabled:
+            await self._r.async_set_enabled(False)
+        await self._e.async_set_enabled(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._e.async_set_enabled(False)
         self.async_write_ha_state()
 
 
