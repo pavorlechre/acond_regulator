@@ -1,3 +1,4 @@
 [
+  {"id": "2026-12-11-a", "datum": "2026-12-11", "text": "Nová verze MaR 0.18.0b46. Statistika nově počítá i teplo, které si bere odmrazování, takže COP vyjde o kousek nižší, ale poctivý. Přepnutí Topí AI se teď potvrzuje a data pro AI obsahují i poruchy a bivalenci. V okně Ekviterma přibyla volba Energoterma pro podlahu – zatím ji prosím nezapínejte, zkouším ji nejdřív u sebe. Aktualizace: HACS → Stáhnout znovu → dev, pak plný restart.", "plati_do": "2026-12-25T00:00"},
   {"id": "2026-12-09-a", "datum": "2026-12-09", "text": "Pozor: v tomto počasí namrzá vrtule a mřížka venkovní jednotky. Doporučuji kontrolu. Mně pomohl fén na střední teplotu a dřevěná špejle.", "plati_do": "2026-12-23T00:00"}
 ]
