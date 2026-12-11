@@ -270,6 +270,9 @@ class EnergotermaController:
             await self._set_cap(max(lo, akt) if akt is not None else lo)
             self._last_step = time.monotonic()
         c.e_owns = True
+        # slider uživatele (před půjčkou) je strop výkonu (Pavle 9. 12.: „slider je případně strop“)
+        if self._orig_cap is not None and lo < self._orig_cap < hi:
+            hi = self._orig_cap
 
         now = time.monotonic()
         e = b.energie
