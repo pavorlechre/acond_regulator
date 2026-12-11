@@ -48,12 +48,20 @@ from .const import (
     FVE_MIRROR_PV_KEY,
     POZADOVANA_MISTNOST_KEY,
     R_SWITCH_KEY,
+    E_SWITCH_KEY,
+    E_ENERGIE_KEY,
+    E_TZ_KEY,
+    E_DODANO_KEY,
     signal_export_updated,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
 ACOND_SEK_CERPADLO = "binary_sensor.acond_30007_tc_status_bit_4"   # čerpadlo okruh 1 (sekundár)
+ACOND_PORUCHA = "binary_sensor.acond_30007_tc_status_bit_2"        # Porucha TČ
+ACOND_BIVALENCE = "binary_sensor.acond_30007_tc_status_bit_9"      # Bivalence (běží)
+ACOND_CHYBA = "sensor.acond_30021_err_number"                      # popis chyby TČ
+ACOND_CHYBA_DRIVER = "sensor.acond_30023_err_number_driver"        # popis chyby driveru
 
 
 # (sloupec, zdroj, převod) – zdroj = entity_id nebo ("mar", doména, klíč[, atribut])
@@ -85,6 +93,19 @@ _SLOUPCE = [
     ("t_ekv", ("mar", "sensor", "ekvitermni_teplota"), "num"),   # ekvitermní (modelová) teplota
     ("fve_W", ("mar", "sensor", FVE_MIRROR_PV_KEY), "num"),      # výroba FVE (prázdné bez FVE)
     ("r_pridavek", ("mar", "switch", R_SWITCH_KEY, "pridavek"), "num"),  # 0.18.0b44 dočasný přídavek k posunu
+    # 0.18.0b46 – Energoterma (bilance domu běží pod všemi strategiemi)
+    ("energoterma", ("mar", "switch", E_SWITCH_KEY), "bit"),
+    ("e_stav", ("mar", "switch", E_SWITCH_KEY, "stav"), "text"),
+    ("e_chce_kW", ("mar", "switch", E_SWITCH_KEY, "chce"), "num"),
+    ("e_energie_kWh", ("mar", "sensor", E_ENERGIE_KEY), "num"),
+    ("e_dluh_kWh", ("mar", "sensor", E_ENERGIE_KEY, "dluh"), "num"),
+    ("e_tz_kW", ("mar", "sensor", E_TZ_KEY), "num"),
+    ("e_dodano_kW", ("mar", "sensor", E_DODANO_KEY), "num"),   # do domu, v odmrazu kalorimetricky
+    # 0.18.0b46 – poruchy a bivalence (Topí AI nesmí být slepá – porucha 7. 12. u testera)
+    ("porucha", ACOND_PORUCHA, "bit"),
+    ("chyba", ACOND_CHYBA, "text"),
+    ("chyba_driver", ACOND_CHYBA_DRIVER, "text"),
+    ("bivalence", ACOND_BIVALENCE, "bit"),
 ]
 
 
