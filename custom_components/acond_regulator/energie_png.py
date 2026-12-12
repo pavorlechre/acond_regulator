@@ -6,7 +6,7 @@ Nahoře ENERGIE V DOMĚ: bilance za 6 h (nahoru přebytek, dolů dluh), pásma p
 nula plnou čarou. Vpravo oko energie (sloupec, stejná pásma, stupnice kWh, hodnota teď) a oko VÝKON:
 střed = TZ (tenká čárka), skutečný výkon proti TZ (zelená = rovnováha, červená = dům se nabíjí,
 modrá = vybíjí) = rychlost změny oka energie; tučně skutečný výkon, pod ním (chce) v závorce,
-náznak stupnice v kW. V TUV žluté, v odmrazu šedé.
+náznak stupnice v kW. V TUV žluté, v odmrazu šedé (i odmraz uvnitř TUV).
 Dole TEPLOTA MÍSTNOSTI: cíl čárkovaně zeleně, odchylka červeně nad / modře pod (jako Teploty).
 """
 from __future__ import annotations
@@ -128,8 +128,8 @@ def vykresli(d: EnergieData) -> bytes:
         roz = max(ROZ, abs(d.vykon - d.tz) + 0.2)
     Yv = Yf(P1, -roz, roz); vs, vt = Yv(TOL), Yv(-TOL)
     x2 = OKO2[1]*S; xv = (OKO2[1] + 3) * S
-    if tuv_ted or odm_ted:
-        oko(OKO2, t, b, None, TUV_RGB if tuv_ted else (200, 200, 202))
+    if tuv_ted or odm_ted:                   # odmraz má přednost i uvnitř TUV (12. 12.)
+        oko(OKO2, t, b, None, (200, 200, 202) if odm_ted else TUV_RGB)
     else:
         oko(OKO2, t, b, (vs, vt))
     tz_popis = True
@@ -147,7 +147,7 @@ def vykresli(d: EnergieData) -> bytes:
     g.text((OKO2[0]*S, (P1[1]+6)*S), (f"TZ {_c(d.tz)} kW" if (d.tz is not None and tz_popis) else "kW"), fill=MUT, font=f6, anchor="lm")
     g.text(((OKO2[0]+OKO2[1])/2*S, (P1[0]-8)*S), "Výkon", fill=MUT, font=_font(8.5, False), anchor="mm")
     if tuv_ted or odm_ted:
-        g.text((xv, Yv(0)), "TUV" if tuv_ted else "odm.", fill=MUT, font=_font(8, True), anchor="lm")
+        g.text((xv, Yv(0)), "odm." if odm_ted else "TUV", fill=MUT, font=_font(8, True), anchor="lm")
     elif d.vykon is not None and d.chce is not None and d.tz is not None:
         dv = d.vykon - d.tz; y = Yv(dv); yt_ = min(max(y, (P1[0]+9)*S), (P1[1]-9)*S)
         g.line([(OKO2[0]*S - 2*S, y), (x2 + 2*S, y)], fill=INK, width=int(2.2*S))
