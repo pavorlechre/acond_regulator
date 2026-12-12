@@ -116,6 +116,7 @@ class EnergotermaController:
         self._frozen = False
         self._frozen_tuv = False
         self._tuv_konec = -1e9
+        self._klid_do = 0.0                 # po TUV/odmrazu chvíli nebrat výkon do průměru
         self._navnada: float | None = None
         self._vykon: list[tuple[float, float]] = []   # (monotonic, kW) běhu bez TUV/odmrazu
         self._was_running = False
@@ -313,6 +314,9 @@ class EnergotermaController:
             return
         if self._frozen:
             self._frozen = False
+            # bilance tiká à 30 s – její „dodáno“ může ještě nést zápornou hodnotu
+            # odmrazu; ta by strop vyhnala skoro na max (12. 12.)
+            self._klid_do = now + 60
             if self._frozen_tuv:
                 self._tuv_konec = now
                 self._last_step = 0.0                # po TUV hned krok stropu podle dluhu
@@ -369,7 +373,8 @@ class EnergotermaController:
         # --- běh: strop podle chtěného výkonu ---
         self.stav = STAV_BEH
         self.duvod = None
-        if b.dodano is not None and not self._on(ACOND_BIT_DEFROST):
+        if (b.dodano is not None and b.dodano >= 0 and b.odmraz_kw is None
+                and now >= self._klid_do and not self._on(ACOND_BIT_DEFROST)):
             self._vykon.append((now, b.dodano))
         self._vykon = [v for v in self._vykon if now - v[0] <= E_PERIODA_S]
         tvrda = ret >= c.strop_zp - 1
