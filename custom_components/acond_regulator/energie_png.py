@@ -112,7 +112,7 @@ def vykresli(d: EnergieData) -> bytes:
     ted = posl(d.bilance); x1 = OKO1[1]*S; xs = (OKO1[1] + 3) * S; f6 = _font(7, False)
     if ted is not None:
         g.line([(X(n-1), Y1(ted)), (x1 + 2*S, Y1(ted))], fill=INK, width=int(2.2*S))
-    krok = 1 if m <= 3 else 2
+    krok = next((k for k in (1, 2, 5, 10, 20, 50) if 2 * m / k <= 8), 100)   # nejvýš ~8 čísel (12. 12.)
     for v in range(-int(m)//krok*krok, int(m)+1, krok):
         y = Y1(v); g.line([(x1, y), (x1 + 2*S, y)], fill=MUT, width=S)
         if ted is None or abs(y - Y1(ted)) > 8*S:
