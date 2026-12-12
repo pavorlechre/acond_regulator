@@ -281,15 +281,15 @@ class EnergoBilance:
 
         # dodáno do domu
         self.odmraz_kw = None
-        if tuv:
-            q = 0.0
-        elif odm:
+        if odm:
+            # teplo odmrazu kalorimetricky – i když běží TUV (pro Statistiku, 12. 12.)
             k = self.prutok.konstanta()
             if k is not None and ret is not None and out is not None:
-                q = k[0] * (out - ret - k[1])
-                self.odmraz_kw = q
-            else:
-                q = 0.0                          # neznáme průtok -> odmraz jako dosud (0)
+                self.odmraz_kw = k[0] * (out - ret - k[1])
+        if tuv:
+            q = 0.0                              # odmraz v TUV bere z bojleru, ne z domu
+        elif odm:
+            q = self.odmraz_kw if self.odmraz_kw is not None else 0.0   # neznáme průtok -> 0
         elif bezi and vykon is not None:
             q = max(0.0, vykon)
         elif bezi:
