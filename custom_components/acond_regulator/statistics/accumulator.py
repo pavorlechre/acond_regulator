@@ -20,7 +20,8 @@ Princip
   Úsek delší než 5 min (výpadek, nedostupná hodnota) se nepřipíše. **Teplo
   během odmrazu** – okamžitý výkon tam hlásí kladné teplo, ale fyzikálně se při
   odmrazu teplo z vody bere: od 0.18.0b46 se počítá kalorimetricky z bilance
-  Energotermy (energo.py, záporné) a jde do COP topení i COP celkem; dokud
+  Energotermy (energo.py, záporné, i během TUV) a jde jen do COP celkem
+  (COP topení je čisté topení, Pavle 12. 12.); dokud
   průtok primáru není změřený, jako dřív 0. Při chlazení se neintegruje
   (chlazení dál z vlastních čítačů).
 * **Denní čítače `eed`/`ted` zůstávají jako kontrolka** (`ctl`): delta-crediting
@@ -1027,21 +1028,18 @@ class StatisticsAccumulator:
         el = self.energy(_KIND_EL, mode, period)
         if tep is None or el is None:
             return None
-        if mode == MODE_HEAT:
-            # od 0.18.0b46 (Pavle 11. 12.): odmraz patří k topení – jeho teplo (záporné,
-            # kalorimetricky) i elektřina se počítají do COP topení
-            tep_o = self.energy(_KIND_TEP, MODE_DEFROST, period) or 0.0
-            el_o = self.energy(_KIND_EL, MODE_DEFROST, period) or 0.0
-            tep, el = tep + tep_o, el + el_o
+        # Odmraz do COP topení nepatří (Pavle 12. 12.): COP topení = čisté topení,
+        # odmraz (elektřina i záporné teplo) je jen v COP celkem – rozdíl ukáže, co stojí.
         if el <= 0:
             return None
         return round(tep / el, 2)
 
     def cop_total(self, period: str = PERIOD_TOTAL) -> float | None:
-        """(tep_topeni + tep_tuv) / (el_topeni + el_tuv + el_odmraz).
+        """(tep_topeni + tep_tuv + tep_odmraz) / (el_topeni + el_tuv + el_odmraz).
 
         Vyjmenované kbelíky, ne Σvšechno: `ostatni` musí zůstat mimo (je to
-        kontrolka) a odmraz patří jen do jmenovatele – jeho teplo není produkt.
+        kontrolka). Teplo odmrazu je od 0.18.0b46 záporné (bere se z vody), proto
+        jde do čitatele se znaménkem minus; dřív bylo 0 a odmraz byl jen ve jmenovateli.
         Proto COP celkem NENÍ průměr COP topení a TUV, ale vždy o kousek nižší.
         Ověřeno na Acondacu: 64,39 / 12,48 = 5,16.
         """
