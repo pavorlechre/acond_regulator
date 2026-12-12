@@ -6,6 +6,16 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Změněno (0.18.0b47)
+- **Energoterma: místnost bez blikání čidla.** Čidlo skáče po 0,1 °C a u podlahy to v bilanci dělá ±2,6 kWh. Změna o 0,1 °C se teď započte, až vydrží 10 minut (když se vrátí, nic se nestalo); změna o víc než 0,1 °C (větrání) platí hned.
+- **Energoterma: strop výkonu se mění jen při rozdílu nad 0,3 kW** mezi chtěným a skutečným výkonem. U testera se strop měnil ~230× denně kvůli desetinám kW.
+- **Statistika: COP topení je zase čisté topení**, bez odmrazu. Elektřina i záporné teplo odmrazu jsou v **COP celkem**, který proto vychází nižší – rozdíl ukáže, kolik odmrazování stojí.
+
+### Opraveno (0.18.0b47)
+- **Statistika: odmraz během ohřevu TUV** se nezapsal vůbec – teď se zapíše jako záporné teplo (bilance domu zůstává v TUV na nule, ten odmraz bere teplo z bojleru).
+- **Energoterma: po odmrazu vyskočil strop výkonu** skoro na maximum na ~5 minut – do průměru výkonu se dostal zbytek záporného tepla odmrazu.
+- **Okno Energie v domě:** oko Výkon je při odmrazu šedé („odm.“) i uvnitř TUV; stav oka se bere živě, takže po TUV a odmrazu už minuty nevisí „TUV“, a okno se překreslí i při změně stavu Energotermy; stupnice kWh se při velkém dluhu (po větrání) nezahustí do nečitelného sloupce.
+
 ### Přidáno (0.18.0b46)
 - **Energoterma – pro podlahové vytápění** (`switch.mar_energoterma`, okno Ekviterma › Podlaha – Energoterma). Řídí podlahu podle **energetické bilance domu** místo křivky zpátečky: MaR počítá, kolik tepla dům ztrácí (TZ) a kolik dostal, a výkon nastaví na **P = TZ + 0,5 × (0 − energie)** stropem 40014 (nejvýš do tvého slideru otáček) (návnada 40008 = zpátečka + 2 °C, nejvýš Strop zpátečky). Když energie v domě stoupne nad práh **stop**, dá pauzu kamenem Netopit (podle Režimu vypínání) dřív, než se podlaha přetopí; pod práh **start** kamenem Topit znovu nastartuje. TUV ani odmraz bilanci nerozhodí – dluh po nich se dožene výkonem. Nastavují se jen prahy (`number.mar_energo_start` −0,5 kWh, `number.mar_energo_stop` +1,5 kWh); ztrátu domu nastaví AI (`number.mar_energo_ua`, W/K) nebo se změří sama. Vylučuje se s R-Ekvitermou; zapnutí vynuluje bilanci (např. po krbu). Bez TZ nebo bez čidla místnosti jede dočasně klasická Ekviterma (napíše to Stav regulace). Zebra pod ní funguje. Normální Ekviterma se nemění.
 - **Bilance domu pod všemi strategiemi** (krok 0, nic neřídí): `sensor.mar_energo_energie` (energie v domě, kWh; v atributech dluh, ztráta domu a odkud je, denní body, ztráta odmrazů dnes), `sensor.mar_energo_tz` (tepelná ztráta, kW), `sensor.mar_energo_dodano` (výkon do domu, při odmrazu kalorimetricky). Dluh plynule zapomíná (4 h), kotví ho teplota místnosti. Ztráta domu se sama měří z denní spotřeby tepla (po 3 dnech).
