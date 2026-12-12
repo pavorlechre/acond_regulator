@@ -1200,11 +1200,19 @@ class MiniTeplotyImage(_VrstvaImage):
     def _e_tik(self) -> None:
         """Po startu se okno kreslí dřív, než bilance poprvé spočítá TZ a výkon –
         oko Výkon by zůstalo 5 min prázdné. Jakmile jsou data, překresli hned."""
-        if self._chybi_e and self._energoterma() is not None:
-            b = self._energoterma().bilance
+        e = self._energoterma()
+        if e is None:
+            return
+        if self._chybi_e:
+            b = e.bilance
             if b.tz is not None and b.dodano is not None:
                 self._chybi_e = False
                 self._obnov()
+                return
+        # změna stavu Energotermy (běh, pauza, TUV/odmraz…) = překreslit (12. 12.)
+        if e.stav != getattr(self, "_e_stav_kresleno", e.stav):
+            self._brzy()
+        self._e_stav_kresleno = e.stav
 
     async def async_will_remove_from_hass(self) -> None:
         await super().async_will_remove_from_hass()
@@ -1217,6 +1225,11 @@ class MiniTeplotyImage(_VrstvaImage):
         stary, novy = event.data.get("old_state"), event.data.get("new_state")
         if stary is None or novy is None or stary.state == novy.state:
             return
+        self._brzy()
+
+    @callback
+    def _brzy(self) -> None:
+        """Překresli co nejdřív, ale nejvýš jednou za NEJCASTEJI_S."""
         if self._zrus_odklad is not None:
             return                       # překreslení už je naplánované
         uplynulo = (self.NEJCASTEJI_S if self._png_cas is None
@@ -1231,6 +1244,10 @@ class MiniTeplotyImage(_VrstvaImage):
     def _po_odkladu(self, _now=None) -> None:
         self._zrus_odklad = None
         self._obnov()
+
+    def _zap_ted(self, entity_id: str) -> bool:
+        st = self.hass.states.get(entity_id)
+        return st is not None and st.state == "on"
 
     def _energoterma(self):
         d = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id, {})
@@ -1271,6 +1288,11 @@ class MiniTeplotyImage(_VrstvaImage):
         zap = lambda s: s == "on"  # noqa: E731
         tuv = _prevzorkuj_kdykoli(historie.get(ACOND_BIT_TUV, []), casy, zap)
         odmraz = _prevzorkuj_kdykoli(historie.get(ACOND_BIT_DEFROST, []), casy, zap)
+        # konec grafu (= oko výkonu) podle živého stavu, ne podle 5min úseku historie –
+        # jinak po TUV/odmrazu oko ještě minuty tvrdí „TUV“ (12. 12.)
+        if tuv and odmraz:
+            tuv[-1] = self._zap_ted(ACOND_BIT_TUV)
+            odmraz[-1] = self._zap_ted(ACOND_BIT_DEFROST)
         bilance = rada("energie")
         if bilance and b.energie is not None:
             bilance[-1] = b.energie                  # konec grafu = živá hodnota oka
