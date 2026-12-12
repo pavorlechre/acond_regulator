@@ -1183,6 +1183,8 @@ E_BOD_HODIN_MIN = 20         # denní bod jen s aspoň 20 h dat
 # Změna o 0,1 platí, až vydrží 10 min; víc než 0,1 (větrání) platí hned.
 E_MISTNOST_POTVRZENI_S = 600
 E_MISTNOST_HNED = 0.15
+# Strop 40014 se mění, jen když se chtěný a skutečný výkon liší víc než o 0,3 kW (12. 12.).
+E_CAP_PRAH_KW = 0.3
 E_STORE_VERSION = 1
 
 

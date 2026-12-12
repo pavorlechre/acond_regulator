@@ -58,6 +58,7 @@ from .const import (
     ACOND_TARGET,
     BOOST,
     DOMAIN,
+    E_CAP_PRAH_KW,
     E_CAP_ZISK,
     E_K_DOROVNANI,
     E_KW_NA_JEDNOTKU,
@@ -380,8 +381,10 @@ class EnergotermaController:
                 await self._set_cap(max(lo, cap - (hi - lo) * 0.1))
             elif self._vykon:
                 p_akt = sum(v for _t, v in self._vykon) / len(self._vykon)
-                novy = cap + E_CAP_ZISK * (self.chce - p_akt) / E_KW_NA_JEDNOTKU
-                await self._set_cap(min(hi, max(lo, novy)))
+                # malý rozdíl nech být – jinak strop kmitá ~230× denně (12. 12.)
+                if abs(self.chce - p_akt) > E_CAP_PRAH_KW:
+                    novy = cap + E_CAP_ZISK * (self.chce - p_akt) / E_KW_NA_JEDNOTKU
+                    await self._set_cap(min(hi, max(lo, novy)))
             self._navnada = None
         if self._navnada is None:
             self._navnada = round(ret + E_NAVNADA, 1)
