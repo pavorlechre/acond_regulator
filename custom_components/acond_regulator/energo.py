@@ -52,6 +52,8 @@ from .const import (
     E_C_HODIN,
     E_DLUH_MAX,
     E_MEZERA_S,
+    E_MISTNOST_HNED,
+    E_MISTNOST_POTVRZENI_S,
     E_PRUTOK_MIN_VZORKU,
     E_PRUTOK_POLOCAS_MIN,
     E_START_DEFAULT,
@@ -139,6 +141,9 @@ class EnergoBilance:
         self.odmraz_kw: float | None = None
         self.energie: float | None = None  # kWh
         self.mistnost_clen: float | None = None
+        self.mistnost: float | None = None   # potvrzená místnost (bez blikání čidla)
+        self._kand: float | None = None
+        self._kand_od = 0.0
 
     # ------------------------------------------------------------------ #
     @property
@@ -176,6 +181,7 @@ class EnergoBilance:
         return {
             "dluh": r1(self.dluh),
             "mistnost_clen": r1(self.mistnost_clen),
+            "mistnost": self.mistnost,
             "tz": r1(self.tz),
             "dodano": r1(self.dodano),
             "ua": self.ua,
@@ -323,6 +329,7 @@ class EnergoBilance:
     def _prepocti_energii(self, room: float | None = None, cil: float | None = None) -> None:
         if room is None:
             room = self._num(ACOND_INDOOR)
+        room = self._potvrd_mistnost(room)
         if cil is None:
             cil = self.coordinator.room_set()
         ua = self.ua
@@ -332,6 +339,27 @@ class EnergoBilance:
             return
         self.mistnost_clen = -(ua / 1000.0) * E_C_HODIN * (cil - room)
         self.energie = energie_v_dome(self.dluh, ua / 1000.0, cil, room)
+
+    def _potvrd_mistnost(self, room: float | None) -> float | None:
+        """Místnost pro bilanci bez blikání čidla (Pavle 12. 12. 2026).
+
+        Změna o 0,1 °C platí, až vydrží 10 min beze změny (vrátí-li se, nic se
+        nestalo); změna o víc než 0,1 °C (větrání) platí hned.
+        """
+        if room is None:
+            return None
+        p = self.mistnost
+        if p is None or abs(room - p) > E_MISTNOST_HNED:
+            self.mistnost, self._kand = room, None
+        elif abs(room - p) < 0.005:
+            self._kand = None
+        else:
+            now = time.monotonic()
+            if self._kand is None or abs(room - self._kand) >= 0.005:
+                self._kand, self._kand_od = room, now
+            elif now - self._kand_od >= E_MISTNOST_POTVRZENI_S:
+                self.mistnost, self._kand = room, None
+        return self.mistnost
 
     def _prepni_den(self) -> None:
         dnes = dt_util.now().date().isoformat()
