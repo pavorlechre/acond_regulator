@@ -6,6 +6,12 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Opraveno (0.18.0b48)
+- **Energoterma × ohřev vody (řada PRO):** pauza Energotermy během ohřevu vody trvá a o startu se rozhodne až po něm. Dřív mohla Energoterma uprostřed ohřevu nastartovat a stáhnout uvolněný strop výkonu na minimum – zbytek bojleru se pak hřál na ~2 kW.
+- **Energoterma: zapnutí nebo návrat ze zálohy během ohřevu vody** počká na konec ohřevu a jako strop výkonu vezme slider uživatele, ne strop uvolněný pro ohřev (dřív si zapamatovala maximum a jela bez stropu). Vypnutí během ohřevu nechá slider ohřevu a uživatelův strop se vrátí po jeho konci.
+- **Energoterma: po ohřevu vody, který přerušil její pauzu** (probuzení čerpadla na ohřev, např. plánem při Režimu vypínání VYP), Energoterma řízení převezme zpět: když dům dluží, nastartuje, jinak pauzu obnoví. Dřív zůstala „čeká“ s vypnutým čerpadlem, dokud někdo nezmáčkl Topit. Uživatelův Netopit během pauzy dál platí.
+- **Energoterma: Stav regulace u „čeká“ říká proč** (čerpadlo vypnuté, útlum, léto, zápis vypnutý, běží kámen).
+
 ### Změněno (0.18.0b47)
 - **Energoterma: místnost bez blikání čidla.** Čidlo skáče po 0,1 °C a u podlahy to v bilanci dělá ±2,6 kWh. Změna o 0,1 °C se teď započte, až vydrží 10 minut (když se vrátí, nic se nestalo); změna o víc než 0,1 °C (větrání) platí hned.
 - **Energoterma: strop výkonu se mění jen při rozdílu nad 0,3 kW** mezi chtěným a skutečným výkonem. U testera se strop měnil ~230× denně kvůli desetinám kW.
