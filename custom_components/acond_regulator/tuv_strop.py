@@ -64,6 +64,21 @@ class TuvStropController:
     def uvolneno(self) -> bool:
         return self._orig is not None
 
+    @property
+    def ulozeny(self) -> float | None:
+        """Strop uložený před TUV (None = nic nedržíme)."""
+        return self._orig
+
+    async def async_predej(self, value: float | None) -> bool:
+        """Strategie odchází během TUV: místo zápisu do slideru předá svůj originál –
+        vrátí se po konci TUV (slider teď drží maximum pro TUV). True = převzato."""
+        if self._orig is None or value is None:
+            return False
+        self._orig = float(value)
+        await self._save()
+        _LOGGER.debug("TUV strop: převzat originál %s k vrácení po TUV", value)
+        return True
+
     def je_pro(self) -> bool:
         """Řada PRO = slider 40014 ve W (integrace Acond nastaví jednotku podle série)."""
         st = self.hass.states.get(ACOND_CAPACITY)

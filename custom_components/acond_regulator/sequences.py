@@ -85,6 +85,9 @@ class SequenceRunner:
         # R-Ekvitermy. R podle toho pozná, že jeho pauzu přebil někdo jiný (Netopit,
         # Topit, časový program) a nesmí ji pak sám ukončit.
         self.last_origin: str | None = None
+        # Jaký byl poslední kámen ("start" / "stop"). Energoterma podle toho pozná
+        # probuzení na TUV (cizí START během její pauzy) od uživatelova Netopit.
+        self.last_kind: str | None = None
 
     @property
     def busy(self) -> bool:
@@ -99,6 +102,7 @@ class SequenceRunner:
             _LOGGER.debug("Kámen už běží (%s), START ignoruji", self.active)
             return
         self.last_origin = origin
+        self.last_kind = "start"
         # SYNCHRONNĚ, ještě před vytvořením úlohy: zavře okno TOCTOU (dva spouštěče
         # ve stejné smyčce by jinak oba prošli kontrolou) i závod s frontou
         # ekvitermního zápisu (coordinator by mohl smazat boost).
@@ -113,6 +117,7 @@ class SequenceRunner:
             _LOGGER.debug("Kámen už běží (%s), STOP ignoruji", self.active)
             return
         self.last_origin = origin
+        self.last_kind = "stop"
         self._busy = True
         self.coordinator.suspend_write = True
         self.entry.async_create_background_task(
