@@ -16,9 +16,16 @@ JAK (Pavle 9.–11. 12. 2026, simulace Lukyno/Honza – claude/PODLAHA_BILANCE.m
   1 h) -> kámen Topit, strop z minima. Pauzu, kterou přebil jiný kámen (uživatel,
   Zebra, Den/noc), Energoterma sama neukončí. Zebra pod Energotermou funguje
   (zatím) – pro bilanci je její pauza jako TUV.
-- TUV a odmraz: nic nepíše, bilance běží dál; po TUV 3 min žádaná na Strop
-  zpátečky (zbytek z bojleru), pak zase návnada. Řadě PRO strop na TUV uvolní
-  tuv_strop.py.
+- TUV a odmraz: nic nepíše (ani slider), bilance běží dál; po TUV 3 min žádaná
+  na Strop zpátečky (zbytek z bojleru), pak zase návnada. Řadě PRO strop na TUV
+  uvolní tuv_strop.py – Energoterma do něj během TUV nesahá (15. 12.): pauza
+  během TUV trvá a o startu se rozhodne až po TUV; zapnutí/návrat ze zálohy
+  během TUV počká na konec TUV a za strop uživatele vezme hodnotu uloženou
+  tuv_strop (ne uvolněné maximum); odchod během TUV předá originál tuv_strop.
+- Pauzu přerušenou probuzením na TUV (cizí kámen START během pauzy, pak TUV –
+  plán TUV / automatizace při Režimu VYP) po TUV Energoterma převezme zpět:
+  energie ≤ start -> start (po min. pauze od začátku PŮVODNÍ pauzy), jinak pauzu
+  obnoví (Pavle 14. 12.). Uživatelův Netopit nebo START bez TUV = pauza není naše.
 - Výpadek čidla místnosti / Modbusu / neznámá TZ -> dočasně klasická Ekviterma
   (slider vrácen, 40008 píše coordinator) + věta ve Stavu regulace.
 - Zapnutí vynuluje dluh (přepnutí na Ekvitermu a zpět = nulování, např. po krbu).
@@ -60,6 +67,7 @@ from .const import (
     DOMAIN,
     E_CAP_PRAH_KW,
     E_CAP_ZISK,
+    E_CIZI_TUV_OKNO_S,
     E_K_DOROVNANI,
     E_KW_NA_JEDNOTKU,
     E_MIN_BEH_S,
@@ -120,8 +128,11 @@ class EnergotermaController:
         self._navnada: float | None = None
         self._vykon: list[tuple[float, float]] = []   # (monotonic, kW) běhu bez TUV/odmrazu
         self._was_running = False
+        self._cizi_t: float | None = None        # kdy pauzu přebil cizí START (čeká se, jestli na TUV)
+        self._tuv_v_pauze = False                # pauza přerušena probuzením na TUV
         self._busy = False
         self._unsubs: list = []
+        self.tuv_strop = None                    # TuvStropController (řada PRO), nastaví __init__
 
         self.stav = STAV_VYP
         self.duvod: str | None = None
@@ -195,10 +206,16 @@ class EnergotermaController:
         self.coordinator.e_target = None
         self._paused = False
         self.chce = None
+        self._cizi_t = None
+        self._tuv_v_pauze = False
         if self._held:
             self._held = False
-            await slider.async_vrat(self.hass, ACOND_CAPACITY, self._orig_cap, "Energoterma",
-                                    nula_max=True)
+            # během TUV drží tuv_strop slider na maximu -> originál mu předej, vrátí ho po TUV
+            predano = (self._tuv_nebo_odmraz() and self.tuv_strop is not None
+                       and await self.tuv_strop.async_predej(self._orig_cap))
+            if not predano:
+                await slider.async_vrat(self.hass, ACOND_CAPACITY, self._orig_cap, "Energoterma",
+                                        nula_max=True)
             self._orig_cap = None
             await self._save()
             await self.coordinator.async_request_refresh()
@@ -263,8 +280,15 @@ class EnergotermaController:
                 self.stav, self.duvod = STAV_ZALOHA, ", ".join(chybi)
             return
 
+        tuv = self._on(ACOND_BIT_TUV)
+        odm = self._on(ACOND_BIT_DEFROST)
         if not self._held:
-            self._orig_cap = self._num(ACOND_CAPACITY)
+            if tuv or odm:
+                # převzetí až po TUV/odmrazu – slider teď může být uvolněný na maximum
+                self.stav, self.duvod = STAV_TUV, "převezme po TUV"
+                return
+            ulozeny = self.tuv_strop.ulozeny if self.tuv_strop is not None else None
+            self._orig_cap = ulozeny if ulozeny is not None else self._num(ACOND_CAPACITY)
             self._held = True
             self._paused = False
             await self._save()
@@ -280,36 +304,28 @@ class EnergotermaController:
         e = b.energie
         self.chce = chce_vykon(b.tz, e)
 
-        # --- vlastní pauza (kámen Netopit podle Režimu vypínání) ---
-        if self._paused:
-            if self.seq.last_origin != "e":
-                self._paused = False                 # pauzu přebil jiný kámen – už není naše
-            else:
-                self.duvod = None
-                if (not c.suspend_write and c.write_enabled and e <= b.start
-                        and now - self._pause_since >= E_MIN_PAUZA_S):
-                    await self._set_cap(lo)
-                    self._paused = False
-                    self._last_step = now
-                    self.seq.fire_start(origin="e")
-                    self.stav = STAV_START
-                    return
-                self.stav = STAV_PAUZA
-                return
+        # --- pauzu přebil cizí kámen? ---
+        if self._paused and self.seq.last_origin != "e":
+            if tuv or (self.seq.last_kind == "start" and not self._tuv_v_pauze):
+                # cizí START (nebo rovnou TUV): možná probuzení na TUV – chvíli počkej
+                if self._cizi_t is None:
+                    self._cizi_t = now
+                if tuv:
+                    self._tuv_v_pauze = True
+                elif now - self._cizi_t > E_CIZI_TUV_OKNO_S:
+                    self._paused = False             # START bez TUV – uživatel/program, pauza není naše
+                    self._cizi_t = None
+            elif not self._tuv_v_pauze:
+                self._paused = False                 # cizí Netopit – pauza patří jemu
+                self._cizi_t = None
 
-        # mlčí, drží půjčku
-        if (not c.write_enabled or c.suspend_write or c.utlum_pz is not None
-                or self._on(ACOND_SUMMER) or self._off(ACOND_HP_ON)):
-            self.stav = STAV_CEKA
-            self.duvod = None
-            return
-
-        tuv = self._on(ACOND_BIT_TUV)
-        if tuv or self._on(ACOND_BIT_DEFROST):
-            self._was_running = True             # TUV/odmraz není nový start
+        # --- TUV a odmraz: nic nepiš, pauza i bilance běží dál (15. 12.) ---
+        if tuv or odm:
+            self._was_running = True                 # TUV/odmraz není nový start
             self._frozen = True
             self._frozen_tuv = self._frozen_tuv or tuv
             self.stav = STAV_TUV
+            self.duvod = "pauza trvá" if self._paused else None
             self._vykon.clear()
             return
         if self._frozen:
@@ -322,6 +338,54 @@ class EnergotermaController:
                 self._last_step = 0.0                # po TUV hned krok stropu podle dluhu
             self._frozen_tuv = False
             self._navnada = None
+
+        # --- konec TUV, které přerušilo naši pauzu: jen start, nebo obnovit pauzu (Pavle 14. 12.) ---
+        if self._tuv_v_pauze:
+            if self.seq.busy or c.suspend_write:
+                self.stav, self.duvod = STAV_PAUZA, "po TUV, čeká na kámen"
+                return
+            self._tuv_v_pauze = False
+            self._cizi_t = None
+            if (c.write_enabled and e <= b.start
+                    and now - self._pause_since >= E_MIN_PAUZA_S):
+                await self._set_cap(lo)
+                self._paused = False
+                self._last_step = now
+                self.seq.fire_start(origin="e")
+                self.stav, self.duvod = STAV_START, "po TUV"
+                return
+            # pauza znovu naše; začátek pauzy původní (TUV ho nenuluje)
+            self._paused = True
+            self.seq.fire_stop(origin="e")
+            self.stav, self.duvod = STAV_PAUZA, "po TUV obnovena"
+            return
+
+        # --- vlastní pauza (kámen Netopit podle Režimu vypínání) ---
+        if self._paused:
+            self.duvod = None
+            if (not c.suspend_write and c.write_enabled and e <= b.start
+                    and now - self._pause_since >= E_MIN_PAUZA_S):
+                await self._set_cap(lo)
+                self._paused = False
+                self._last_step = now
+                self.seq.fire_start(origin="e")
+                self.stav = STAV_START
+                return
+            self.stav = STAV_PAUZA
+            if self._cizi_t is not None:
+                self.duvod = "cizí kámen, čeká na TUV"
+            return
+
+        # mlčí, drží půjčku
+        if (not c.write_enabled or c.suspend_write or c.utlum_pz is not None
+                or self._on(ACOND_SUMMER) or self._off(ACOND_HP_ON)):
+            self.stav = STAV_CEKA
+            self.duvod = ("zápis vypnutý" if not c.write_enabled
+                          else "běží kámen" if c.suspend_write
+                          else "útlum (Netopit)" if c.utlum_pz is not None
+                          else "léto" if self._on(ACOND_SUMMER)
+                          else "TČ vypnuté")
+            return
 
         bezi = self.run.kompresor_bezi is True
         po_tuv = now - self._tuv_konec < R_PO_TUV_OKNO_S
@@ -410,6 +474,8 @@ class EnergotermaController:
         return round(v, 1)
 
     async def _set_cap(self, value: float) -> None:
+        if self._tuv_nebo_odmraz():
+            return            # během TUV/odmrazu slider patří tuv_strop / Acondu (15. 12.)
         step = self._attr(ACOND_CAPACITY, "step") or 1.0
         v = round(round(value / step) * step, 1)
         cur = self._num(ACOND_CAPACITY)
@@ -433,6 +499,9 @@ class EnergotermaController:
 
     def _notify(self) -> None:
         async_dispatcher_send(self.hass, signal_e_updated(self.entry.entry_id))
+
+    def _tuv_nebo_odmraz(self) -> bool:
+        return self._on(ACOND_BIT_TUV) or self._on(ACOND_BIT_DEFROST)
 
     def _off(self, entity_id: str) -> bool:
         st = self.hass.states.get(entity_id)

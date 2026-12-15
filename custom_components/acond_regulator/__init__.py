@@ -226,6 +226,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # odchodem z MaR taky maximum (Pavle 15. 11. 2026). Grandis: nic nedělá.
     tuv_strop = TuvStropController(hass, entry, coordinator)
     await tuv_strop.async_load()
+    energoterma.tuv_strop = tuv_strop   # Energoterma během TUV na slider nesahá, originál předá jemu
     export = ExportManager(hass, entry)
     topi_ai = TopiAiManager(hass, entry, export)
     topi_ai.coordinator = coordinator

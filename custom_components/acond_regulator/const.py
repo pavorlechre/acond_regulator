@@ -1174,6 +1174,7 @@ E_CAP_ZISK = 0.7             # jakou část rozdílu výkonu dorovnat jedním kr
 E_KW_NA_JEDNOTKU = 0.001     # odhad kW na jednotku 40014 (W u PRO, ot/min ~0,8 W)
 E_MIN_BEH_S = 7200           # nejkratší běh před pauzou
 E_MIN_PAUZA_S = 3600         # nejkratší pauza
+E_CIZI_TUV_OKNO_S = 900      # cizí START během pauzy Energotermy: do 15 min TUV = probuzení na TUV
 E_PRUTOK_MIN_VZORKU = 60     # konstanta průtoku: aspoň tolik minut běhu
 E_PRUTOK_POLOCAS_MIN = 360   # …s poločasem zapomínání 6 h běhu
 E_UA_DNU = 14                # automat UA z posledních 14 denních bodů
