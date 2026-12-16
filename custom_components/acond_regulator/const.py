@@ -1187,6 +1187,14 @@ E_MISTNOST_HNED = 0.15
 # Strop 40014 se mění, jen když se chtěný a skutečný výkon liší víc než o 0,3 kW (12. 12.).
 E_CAP_PRAH_KW = 0.3
 E_STORE_VERSION = 1
+# b49 (Pavle 16. 12. 2026: „ať TČ nemůže zůstat v díře a nic nedělat“)
+E_VYPADEK_S = 300            # krátký výpadek dat Energotermu neuvolní (Modbus, restart Aconda)
+E_LAKANI_S = 1800            # dům dluží, návnada 30 min bez startu -> kámen Topit
+E_LAKANI_OPAKUJ_S = 3600     # …nejvýš 1× za hodinu
+E_KAMEN_CEKEJ_S = 180        # odchod během kamene Netopit: počkej na jeho konec, pak pauzu předej
+# Návnada zespodu (Pavle 16. 12.): strop na minimu a dům chce méně -> žádaná kousek POD
+# zpátečku jako strategie Minimum; TČ se stáhne na své skutečné minimum (testovací dům ~2,1 kW
+# při slideru 2000, kdežto s návnadou +2 K slider pod minimem PRO ignoruje a jede ~5 kW).
 
 
 def signal_e_updated(entry_id: str) -> str:

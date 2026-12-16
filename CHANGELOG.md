@@ -6,6 +6,14 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Opraveno (0.18.0b49)
+- **Energoterma: čerpadlo už nemůže zůstat v útlumu bez pána.** Po krátkém výpadku spojení během pauzy se Energoterma uvolnila a po návratu brala svůj vlastní útlum (Netopit) za cizí – stála „čeká“ a sama by už nenastartovala, dokud někdo nezmáčkl Topit. Teď: krátký výpadek dat (do 5 min) Energotermu neuvolní; převzetí s jejím vlastním Netopit si pauzu vezme zpět; restart HA si pauzu i útlum pamatuje (a 40008 zabere dřív, než stihne zapsat Ekviterma).
+- **Energoterma: vypnutí, jiná strategie nebo Bez MaR uprostřed její pauzy** útlum zruší a topení předá Ekvitermě (Režim VYP/Léto: Topit; pod Bez MaR jednou zapíše ekvitermní žádanou, ať v čerpadle nezůstane 20 °C).
+- **Energoterma: pojistka** – dům dluží, návnada visí 30 min a kompresor nenaskočil → Topit (nejvýš 1× za hodinu).
+
+### Přidáno (0.18.0b49)
+- **Energoterma: návnada zespodu na minimu.** Když je strop výkonu na minimu rozsahu a dům chce méně, žádaná zpátečka jde kousek pod skutečnou (jako strategie Minimum, pásmo −1,7 až −0,7 K). Čerpadlo se samo stáhne na své skutečné minimum (u testovacího PRO ~2,1 kW). S návnadou +2 K řada PRO slider pod svým minimem ignoruje a jede ~5 kW. Atribut `zespodu`, Stav regulace „na minimu“.
+
 ### Opraveno (0.18.0b48)
 - **Energoterma × ohřev vody (řada PRO):** pauza Energotermy během ohřevu vody trvá a o startu se rozhodne až po něm. Dřív mohla Energoterma uprostřed ohřevu nastartovat a stáhnout uvolněný strop výkonu na minimum – zbytek bojleru se pak hřál na ~2 kW.
 - **Energoterma: zapnutí nebo návrat ze zálohy během ohřevu vody** počká na konec ohřevu a jako strop výkonu vezme slider uživatele, ne strop uvolněný pro ohřev (dřív si zapamatovala maximum a jela bez stropu). Vypnutí během ohřevu nechá slider ohřevu a uživatelův strop se vrátí po jeho konci.

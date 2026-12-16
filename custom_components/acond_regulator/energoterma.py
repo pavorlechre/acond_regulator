@@ -4,7 +4,7 @@ Přepínač v okně Ekviterma „Pro podlahové vytápění" (switch.mar_energot
 vylučuje se s R-Ekvitermou. Jen pod strategií Ekviterma a v Typu regulace Standard.
 Bilanci počítá energo.py (krok 0) pod všemi strategiemi – tady se z ní jen řídí.
 
-JAK (Pavle 9.–11. 12. 2026, simulace Lukyno/Honza – claude/PODLAHA_BILANCE.md)
+JAK (Pavle 9.–11. 12. 2026, simulace dvou testovacích domů)
 -------------------------------------------------------------------------------
 - Výkon, který Energoterma chce: P = TZ + k × (0 − E), k = 0,5 kW/kWh. Klid = výkon
   na TZ, energie na nule (obě oka ve zdi zelená).
@@ -31,12 +31,28 @@ JAK (Pavle 9.–11. 12. 2026, simulace Lukyno/Honza – claude/PODLAHA_BILANCE.m
 - Zapnutí vynuluje dluh (přepnutí na Ekvitermu a zpět = nulování, např. po krbu).
 - Odchod (vypínač, jiná strategie, Bez MaR, mimo Standard) vrátí slider uživateli.
 
+ŽÁDNÁ DÍRA (b49, Pavle 16. 12.: „ať TČ nemůže zůstat v díře a nic nedělat“)
+- Pauza Energotermy (kámen Netopit s origin "e") je VŽDY buď její, nebo ukončená:
+  převzetí s naším Netopit (po výpadku, po restartu) = pauzu si vezme zpět;
+  odchod uprostřed vlastní pauzy (vypínač, jiná strategie, Bez MaR, záloha) útlum
+  zruší a TČ předá Ekvitermě (při VYP/Léto kámen Topit, pod Bez MaR jen zruší útlum
+  a jednou zapíše ekvitermní žádanou).
+- Krátký výpadek dat (do E_VYPADEK_S) Energotermu neuvolní – jen počká.
+- Restart HA: pauza, útlum a „náš kámen“ se obnoví ze Store; e_owns se nastaví už
+  při načtení, takže Ekviterma nestihne zapsat svou žádanou dřív, než Energoterma převezme.
+- Pojistka: dům dluží (E ≤ start), návnada visí 30 min a kompresor nenaskočil ->
+  kámen Topit (nejvýš 1× za hodinu).
+- Návnada zespodu: strop na minimu rozsahu a dům chce méně, než stroj dává -> 40008 =
+  zpátečka − 1,2 K (pásmo ±0,5, jako strategie Minimum); TČ se samo stáhne na své
+  skutečné minimum. Jakmile dům chce víc, zpátky návnada +2 K.
+
 PŘEDNOSTI jako u R: kámen (suspend_write), útlum Netopit, FVE Topení (topeni_owns),
 léto, vypnutý zápis -> Energoterma mlčí. Coordinator pod ní nezapisuje 40008 (e_owns).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from datetime import timedelta
@@ -70,14 +86,24 @@ from .const import (
     E_CIZI_TUV_OKNO_S,
     E_K_DOROVNANI,
     E_KW_NA_JEDNOTKU,
+    E_LAKANI_OPAKUJ_S,
+    E_LAKANI_S,
     E_MIN_BEH_S,
     E_MIN_PAUZA_S,
     E_NAVNADA,
     E_PERIODA_S,
     E_STORE_VERSION,
     E_TIK_S,
+    E_KAMEN_CEKEJ_S,
+    E_VYPADEK_S,
+    MIN_BAND,
+    OFFMODE_PZ,
+    MIN_TARGET_DIFF,
+    MIN_WRITE_BRAKE_S,
+    PZ_TARGET,
     R_PO_TUV_DRZ_S,
     R_PO_TUV_OKNO_S,
+    STRATEGY_BEZ_MAR,
     STRATEGY_EKVITERM,
     signal_e_updated,
 )
@@ -130,6 +156,11 @@ class EnergotermaController:
         self._was_running = False
         self._cizi_t: float | None = None        # kdy pauzu přebil cizí START (čeká se, jestli na TUV)
         self._tuv_v_pauze = False                # pauza přerušena probuzením na TUV
+        self._chybi_od: float | None = None      # od kdy chybí data (krátký výpadek neuvolní)
+        self._lakani_od: float | None = None     # od kdy návnada láká start (dům dluží)
+        self._lakani_kamen = -1e9                # kdy naposled pojistka pustila Topit
+        self._zespodu = False                    # návnada zespodu (strop na minimu, chce méně)
+        self._zespodu_zapis = -1e9
         self._busy = False
         self._unsubs: list = []
         self.tuv_strop = None                    # TuvStropController (řada PRO), nastaví __init__
@@ -152,6 +183,7 @@ class EnergotermaController:
             "energie": r(self.bilance.energie),
             "strop": self._num(ACOND_CAPACITY) if self._held else None,
             "zapsana_zadana": self.zadana,
+            "zespodu": self._zespodu,
         }
 
     def veta(self) -> str | None:
@@ -163,7 +195,8 @@ class EnergotermaController:
         if self.stav == STAV_PAUZA:
             return f"Energoterma · pauza, energie {cz(e)} kWh, start pod {cz(self.bilance.start)}"
         if self.stav == STAV_BEH:
-            return (f"Energoterma · běh {kw(self.bilance.dodano)} kW (chce {kw(self.chce)}), "
+            return (f"Energoterma · běh {kw(self.bilance.dodano)} kW (chce {kw(self.chce)}"
+                    f"{', na minimu' if self._zespodu else ''}), "
                     f"energie {cz(e)} kWh, pauza nad {cz(self.bilance.stop)}")
         if self.stav == STAV_ZALOHA:
             return f"Energoterma · {self.stav}" + (f" ({self.duvod})" if self.duvod else "")
@@ -179,13 +212,41 @@ class EnergotermaController:
         await self._tick()
 
     async def async_load(self) -> None:
+        """Obnova po restartu HA (běží PŘED platformami a prvním zápisem Ekvitermy)."""
         data = await self._store.async_load()
-        if data and data.get("held"):
-            self._held = True
-            self._orig_cap = data.get("orig")
+        if not data or not data.get("held"):
+            return
+        self._held = True
+        self._orig_cap = data.get("orig")
+        # zabrat 40008 hned – jinak by Ekviterma po obnově strategie stihla zapsat svou
+        # žádanou dřív než první tik Energotermy a rozjela kompresor (b49)
+        self.coordinator.e_owns = True
+        self.coordinator.e_target = None
+        if data.get("pauza"):
+            self._paused = True
+            uplynulo = max(0.0, time.time() - float(data.get("pauza_od") or time.time()))
+            self._pause_since = time.monotonic() - uplynulo
+            # náš kámen Netopit – jinak by ho kontrola „cizí kámen“ vzala za uživatelův
+            if self.seq is not None and self.seq.last_kind is None:
+                self.seq.last_origin = "e"
+                self.seq.last_kind = "stop"
+            if data.get("utlum"):
+                self.coordinator.set_utlum(PZ_TARGET)
 
     async def _save(self) -> None:
-        await self._store.async_save({"held": self._held, "orig": self._orig_cap})
+        pauza = self._held and self._paused
+        await self._store.async_save({
+            "held": self._held,
+            "orig": self._orig_cap,
+            "pauza": pauza,
+            "pauza_od": (time.time() - (time.monotonic() - self._pause_since)) if pauza else None,
+            "utlum": pauza and self.coordinator.utlum_pz is not None,
+        })
+
+    def _nase_pauza(self) -> bool:
+        """Poslední kámen byl náš Netopit (origin "e") – pauza patří Energotermě."""
+        return (self.seq is not None and self.seq.last_origin == "e"
+                and self.seq.last_kind == "stop")
 
     async def async_start(self) -> None:
         self._unsubs.append(async_track_time_interval(
@@ -201,10 +262,15 @@ class EnergotermaController:
         self._unsubs.clear()
 
     async def async_release(self, zaloha: str | None = None) -> None:
-        """Odchod (nebo záloha): vrať slider, uvolni 40008 ekvitermě."""
+        """Odchod (nebo záloha): vrať slider, uvolni 40008 ekvitermě.
+        Uprostřed vlastní pauzy ji ukonči – TČ nesmí zůstat v útlumu bez pána (b49)."""
+        nase = self._held and self._paused and self._nase_pauza()
         self.coordinator.e_owns = False
         self.coordinator.e_target = None
         self._paused = False
+        self._zespodu = False
+        self._chybi_od = None
+        self._lakani_od = None
         self.chce = None
         self._cizi_t = None
         self._tuv_v_pauze = False
@@ -218,13 +284,59 @@ class EnergotermaController:
                                         nula_max=True)
             self._orig_cap = None
             await self._save()
-            await self.coordinator.async_request_refresh()
+        if nase:
+            await self._predej_pauzu()
+        await self.coordinator.async_request_refresh()
         if zaloha:
             self.stav, self.duvod = STAV_ZALOHA, zaloha
         else:
             self.stav = STAV_VYP if not self.enabled else STAV_JINA
             self.duvod = None
         self._notify()
+
+    async def _predej_pauzu(self) -> None:
+        """Odchod uprostřed naší pauzy: zruš útlum / probuď TČ a předej Ekvitermě.
+        Běží-li ještě kámen (Netopit těsně před odchodem), počkej na jeho konec."""
+        if self.seq is not None and self.seq.busy:
+            self.hass.async_create_task(self._predej_po_kameni())
+            return
+        await self._predej_ted()
+
+    async def _predej_po_kameni(self) -> None:
+        for _ in range(E_KAMEN_CEKEJ_S):
+            if not self.seq.busy:
+                break
+            await asyncio.sleep(1)
+        if self._held:
+            return                               # mezitím zase převzala – pauzu řeší sama
+        await self._predej_ted()
+
+    async def _predej_ted(self) -> None:
+        c = self.coordinator
+        if self.seq is not None:
+            self.seq.last_origin = None          # pauza už není naše
+        if c.utlum_pz is not None:
+            c.set_utlum(None)                    # Ekviterma (coordinator) teď zapíše svou žádanou
+            _LOGGER.info("Energoterma: odchod uprostřed pauzy – útlum zrušen, topí Ekviterma")
+            if c.strategy == STRATEGY_BEZ_MAR or not c.write_enabled:
+                # nikdo jiný nezapisuje -> v TČ by zůstalo 20 °C; jednou ekvitermní žádaná
+                cil = getattr(getattr(c, "data", None), "return_final", None)
+                if cil is not None and c.is_standard():
+                    try:
+                        await self._set(ACOND_TARGET, round(float(cil), 1))
+                    except Exception as err:  # noqa: BLE001 – odchod nesmí spadnout
+                        _LOGGER.warning("Energoterma: zápis žádané po pauze selhal: %s", err)
+            await c.async_request_refresh()
+            return
+        # pauza VYP / Léto (TČ vypnuté nebo v létě) -> Topit; pod Bez MaR kámen nic nedělá
+        rezim = getattr(self.seq, "offmode", None)
+        if (c.strategy != STRATEGY_BEZ_MAR and c.is_standard() and self.seq is not None
+                and (rezim != OFFMODE_PZ or self._off(ACOND_HP_ON) or self._on(ACOND_SUMMER))):
+            if self.seq.busy:
+                _LOGGER.warning("Energoterma: odchod z pauzy, ale běží jiný kámen – Topit nepouštím")
+                return
+            self.seq.fire_start(origin=None)
+            _LOGGER.info("Energoterma: odchod uprostřed pauzy – Topit, dál Ekviterma")
 
     # ------------------------------------------------------------------ #
     @callback
@@ -275,10 +387,19 @@ class EnergotermaController:
             chybi.append("TZ zatím neznámá" if b.ua is None else "bilance bez dat")
         if chybi:
             if self._held or c.e_owns:
+                ted = time.monotonic()
+                if self._chybi_od is None:
+                    self._chybi_od = ted
+                if ted - self._chybi_od < E_VYPADEK_S:
+                    # krátký výpadek (Modbus, restart Aconda): drž, nic nepiš, počkej (b49)
+                    self.stav = STAV_CEKA
+                    self.duvod = ", ".join(chybi) + " – čekám na data"
+                    return
                 await self.async_release(zaloha=", ".join(chybi))
             else:
                 self.stav, self.duvod = STAV_ZALOHA, ", ".join(chybi)
             return
+        self._chybi_od = None
 
         tuv = self._on(ACOND_BIT_TUV)
         odm = self._on(ACOND_BIT_DEFROST)
@@ -303,6 +424,18 @@ class EnergotermaController:
         now = time.monotonic()
         e = b.energie
         self.chce = chce_vykon(b.tz, e)
+
+        # --- náš Netopit platí, ale pauzu jsme ztratili (převzetí po výpadku/restartu) -> vezmi
+        #     si ji zpět; jinak by útlum visel a Energoterma „čekala“ navždy (16. 12.) ---
+        if (not self._paused and self._nase_pauza() and not self.seq.busy
+                and (c.utlum_pz is not None or self._off(ACOND_HP_ON) or self._on(ACOND_SUMMER))):
+            self._paused = True
+            if self._pause_since <= 0:
+                self._pause_since = now
+            self._zespodu = False
+            await self._set_cap(lo)
+            await self._save()
+            _LOGGER.info("Energoterma: převzata vlastní pauza (Netopit z dřívějška)")
 
         # --- pauzu přebil cizí kámen? ---
         if self._paused and self.seq.last_origin != "e":
@@ -353,11 +486,13 @@ class EnergotermaController:
                 self._last_step = now
                 self.seq.fire_start(origin="e")
                 self.stav, self.duvod = STAV_START, "po TUV"
+                await self._save()
                 return
             # pauza znovu naše; začátek pauzy původní (TUV ho nenuluje)
             self._paused = True
             self.seq.fire_stop(origin="e")
             self.stav, self.duvod = STAV_PAUZA, "po TUV obnovena"
+            await self._save()
             return
 
         # --- vlastní pauza (kámen Netopit podle Režimu vypínání) ---
@@ -370,6 +505,7 @@ class EnergotermaController:
                 self._last_step = now
                 self.seq.fire_start(origin="e")
                 self.stav = STAV_START
+                await self._save()
                 return
             self.stav = STAV_PAUZA
             if self._cizi_t is not None:
@@ -403,7 +539,9 @@ class EnergotermaController:
                 self.stav = STAV_PAUZA
                 self.duvod = None
                 await self._set_cap(lo)
+                self._zespodu = False
                 self.seq.fire_stop(origin="e")
+                await self._save()
                 return
             if not bezi and not po_tuv:
                 # stojí (Acond sám, cizí kámen) a energie je navrchu: nelákej start
@@ -414,18 +552,35 @@ class EnergotermaController:
         # --- kompresor stojí: start, když dům dluží ---
         if not bezi:
             self._vykon.clear()
+            self._zespodu = False
             self.stav = STAV_START
             if po_tuv:
+                self._lakani_od = None
                 self.duvod = "po TUV, čeká na Acond"
             elif e > b.start:
+                self._lakani_od = None
                 self.stav = STAV_CEKA
                 self.duvod = "energie v pásmu, stojí"
                 return
             else:
                 self.duvod = None
                 await self._set_cap(lo)
+                # pojistka proti díře: dům dluží, návnada visí a TČ pořád stojí -> Topit (b49)
+                if self._lakani_od is None:
+                    self._lakani_od = now
+                elif (now - self._lakani_od >= E_LAKANI_S
+                      and now - self._lakani_kamen >= E_LAKANI_OPAKUJ_S
+                      and not self.seq.busy and not c.suspend_write):
+                    self._lakani_kamen = now
+                    self._lakani_od = now
+                    self.seq.fire_start(origin="e")
+                    self.duvod = "TČ nenaskočilo na návnadu – Topit"
+                    _LOGGER.warning("Energoterma: dům dluží a TČ 30 min nenaskočilo – kámen Topit")
+                    await self._save()
+                    return
             await self._write_target(self._clamp(ret + BOOST))
             return
+        self._lakani_od = None
 
         # --- 3 min po TUV: žádaná na strop zpátečky (zbytek z bojleru proteče) ---
         if now - self._tuv_konec < R_PO_TUV_DRZ_S:
@@ -450,11 +605,31 @@ class EnergotermaController:
                 await self._set_cap(max(lo, cap - (hi - lo) * 0.1))
             elif self._vykon:
                 p_akt = sum(v for _t, v in self._vykon) / len(self._vykon)
+                krok = self._attr(ACOND_CAPACITY, "step") or 1.0
+                na_minimu = cap <= lo + krok / 2
+                # návnada zespodu: strop už nejde níž a dům pořád chce méně (Pavle 16. 12.)
+                if na_minimu and self.chce < p_akt - E_CAP_PRAH_KW:
+                    if not self._zespodu:
+                        _LOGGER.debug("Energoterma: na minimu, chce %.2f < %.2f kW – návnada zespodu",
+                                      self.chce, p_akt)
+                    self._zespodu = True
+                elif self._zespodu and self.chce > p_akt + E_CAP_PRAH_KW:
+                    self._zespodu = False
                 # malý rozdíl nech být – jinak strop kmitá ~230× denně (12. 12.)
                 if abs(self.chce - p_akt) > E_CAP_PRAH_KW:
                     novy = cap + E_CAP_ZISK * (self.chce - p_akt) / E_KW_NA_JEDNOTKU
                     await self._set_cap(min(hi, max(lo, novy)))
             self._navnada = None
+        if self._zespodu:
+            # jako strategie Minimum: 40008 kousek POD skutečnou zpátečkou, přepis jen
+            # mimo pásmo ⟨−1,7 ; −0,7⟩ a nejdřív po 15 s -> TČ se stáhne na své minimum
+            self.duvod = self.duvod or "na minimu"
+            rozdil = (self.zadana - ret) if self.zadana is not None else None
+            if ((rozdil is None or abs(rozdil - MIN_TARGET_DIFF) > MIN_BAND)
+                    and now - self._zespodu_zapis >= MIN_WRITE_BRAKE_S):
+                self._zespodu_zapis = now
+                await self._write_target(self._clamp(ret + MIN_TARGET_DIFF))
+            return
         if self._navnada is None:
             self._navnada = round(ret + E_NAVNADA, 1)
         await self._write_target(self._clamp(self._navnada))
