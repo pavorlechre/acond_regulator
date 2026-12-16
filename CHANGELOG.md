@@ -12,6 +12,7 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 - **Energoterma: pojistka** – dům dluží, návnada visí 30 min a kompresor nenaskočil → Topit (nejvýš 1× za hodinu).
 
 ### Přidáno (0.18.0b49)
+- **Energoterma – max. výkon** (`number.mar_energo_strop`, okno Podlaha – Energoterma; jednotky slideru, u PRO W; 0 = bez omezení). Dřív byl strop poloha slideru ve chvíli převzetí – nebyl vidět, nešel změnit bez vypnutí (a vynulování bilance) a po převzetí v nevhodnou chvíli (po ohřevu vody) mohl tiše skočit na maximum. Teď je to normální nastavení, měnitelné kdykoli i souborem nastavení. Při přechodu převezme dosavadní zapamatovanou hodnotu. Slider uživatele se jen vrací při odchodu.
 - **Energoterma: návnada zespodu na minimu.** Když je strop výkonu na minimu rozsahu a dům chce méně, žádaná zpátečka jde kousek pod skutečnou (jako strategie Minimum, pásmo −1,7 až −0,7 K). Čerpadlo se samo stáhne na své skutečné minimum (u testovacího PRO ~2,1 kW). S návnadou +2 K řada PRO slider pod svým minimem ignoruje a jede ~5 kW. Atribut `zespodu`, Stav regulace „na minimu“.
 
 ### Opraveno (0.18.0b48)

@@ -1154,6 +1154,8 @@ E_SWITCH_KEY = "energoterma"                  # -> switch.mar_energoterma
 E_START_KEY = "energo_start"                  # -> number.mar_energo_start (kWh, záporné)
 E_STOP_KEY = "energo_stop"                    # -> number.mar_energo_stop (kWh)
 E_UA_KEY = "energo_ua"                        # -> number.mar_energo_ua (W/K, 0 = automat)
+E_STROP_KEY = "energo_strop"                  # -> number.mar_energo_strop (jednotky slideru, 0 = bez omezení)
+E_STROP_MAX = 20000.0
 E_ENERGIE_KEY = "energo_energie"              # -> sensor.mar_energo_energie (kWh)
 E_TZ_KEY = "energo_tz"                        # -> sensor.mar_energo_tz (kW)
 E_DODANO_KEY = "energo_dodano"                # -> sensor.mar_energo_dodano (kW do domu)

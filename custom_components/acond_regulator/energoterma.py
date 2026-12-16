@@ -9,7 +9,7 @@ JAK (Pavle 9.–11. 12. 2026, simulace dvou testovacích domů)
 - Výkon, který Energoterma chce: P = TZ + k × (0 − E), k = 0,5 kW/kWh. Klid = výkon
   na TZ, energie na nule (obě oka ve zdi zelená).
 - Výkon se drží STROPEM 40014: á 5 min strop += (P − skutečný) / (kW na jednotku),
-  kolem minima a slideru. 40008 = návnada (skutečná zpátečka + 2 K, nejvýš Strop
+  mezi minimem rozsahu a Max. výkonem (number.mar_energo_strop). 40008 = návnada (skutečná zpátečka + 2 K, nejvýš Strop
   zpátečky) -> Acond tlačí do stropu a na +2 °C sám nevypne.
 - E nad prahem stop (a běh aspoň 2 h) -> pauza KAMENEM NETOPIT (podle Režimu
   vypínání – uživatel si volí TUV a protáčení). E pod prahem start (a pauza aspoň
@@ -160,6 +160,8 @@ class EnergotermaController:
         self._lakani_od: float | None = None     # od kdy návnada láká start (dům dluží)
         self._lakani_kamen = -1e9                # kdy naposled pojistka pustila Topit
         self._zespodu = False                    # návnada zespodu (strop na minimu, chce méně)
+        self.strop = 0.0                         # number.mar_energo_strop (0 = bez omezení)
+        self.strop_pod_minimem = False
         self._zespodu_zapis = -1e9
         self._busy = False
         self._unsubs: list = []
@@ -184,6 +186,8 @@ class EnergotermaController:
             "strop": self._num(ACOND_CAPACITY) if self._held else None,
             "zapsana_zadana": self.zadana,
             "zespodu": self._zespodu,
+            "max_vykon": self.strop or None,
+            "max_pod_minimem": self.strop_pod_minimem,
         }
 
     def veta(self) -> str | None:
@@ -242,6 +246,15 @@ class EnergotermaController:
             "pauza_od": (time.time() - (time.monotonic() - self._pause_since)) if pauza else None,
             "utlum": pauza and self.coordinator.utlum_pz is not None,
         })
+
+    def set_strop(self, value: float) -> None:
+        """number.mar_energo_strop – projeví se nejpozději dalším krokem stropu."""
+        self.strop = max(0.0, float(value))
+        self._last_step = 0.0
+
+    def stary_strop(self) -> float | None:
+        """Přechod z ≤ b48: strop = slider uložený při převzetí (jen když Energoterma drží)."""
+        return self._orig_cap if self._held and self._orig_cap else None
 
     def _nase_pauza(self) -> bool:
         """Poslední kámen byl náš Netopit (origin "e") – pauza patří Energotermě."""
@@ -403,6 +416,10 @@ class EnergotermaController:
 
         tuv = self._on(ACOND_BIT_TUV)
         odm = self._on(ACOND_BIT_DEFROST)
+        # strop výkonu = number.mar_energo_strop (b49), nikdy pod minimem rozsahu
+        self.strop_pod_minimem = 0 < self.strop < lo
+        if self.strop > 0:
+            hi = min(hi, max(lo, self.strop))
         if not self._held:
             if tuv or odm:
                 # převzetí až po TUV/odmrazu – slider teď může být uvolněný na maximum
@@ -414,12 +431,10 @@ class EnergotermaController:
             self._paused = False
             await self._save()
             akt = self._num(ACOND_RPM) if self.run.kompresor_bezi is True else None
-            await self._set_cap(max(lo, akt) if akt is not None else lo)
+            await self._set_cap(min(hi, max(lo, akt)) if akt is not None else lo)
             self._last_step = time.monotonic()
         c.e_owns = True
-        # slider uživatele (před půjčkou) je strop výkonu (Pavle 9. 12.: „slider je případně strop“)
-        if self._orig_cap is not None and lo < self._orig_cap < hi:
-            hi = self._orig_cap
+        # slider uživatele (_orig_cap) se jen vrací při odchodu; strop je number.mar_energo_strop
 
         now = time.monotonic()
         e = b.energie
@@ -600,6 +615,9 @@ class EnergotermaController:
         cap = self._num(ACOND_CAPACITY)
         if cap is not None and now - self._last_step >= E_PERIODA_S:
             self._last_step = now
+            if cap > hi + 1:
+                await self._set_cap(hi)          # strop snížen (number.mar_energo_strop)
+                cap = hi
             if tvrda:
                 self.duvod = "strop zpátečky"
                 await self._set_cap(max(lo, cap - (hi - lo) * 0.1))

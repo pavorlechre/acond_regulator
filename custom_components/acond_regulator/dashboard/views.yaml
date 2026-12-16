@@ -1453,6 +1453,8 @@
           name: Pauza, když energie stoupne nad (kWh)
         - entity: number.mar_energo_start
           name: Start, když energie klesne pod (kWh)
+        - entity: number.mar_energo_strop
+          name: Max. výkon (jako slider, 0 = bez omezení)
         - type: section
           label: Co se děje
         - type: attribute

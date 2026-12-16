@@ -34,6 +34,8 @@ from .const import (
     R_START_KEY,
     E_START_KEY,
     E_STOP_KEY,
+    E_STROP_KEY,
+    E_STROP_MAX,
     E_UA_KEY,
     E_START_DEFAULT,
     E_STOP_DEFAULT,
@@ -276,7 +278,29 @@ async def async_setup_entry(
     entities.append(FveNumber(energo, entry, E_UA_KEY, "Energo ua",
         0.0, E_UA_MAX, 1.0, 0.0,
         "W/K", "mdi:home-thermometer-outline", energo.set_ua))
+    # -> number.mar_energo_strop (b49, Pavle 16. 12.): nejvyšší výkon Energotermy v jednotkách
+    # slideru 40014 (PRO: W). 0 = bez omezení (maximum rozsahu). Dřív to byla poloha slideru
+    # při převzetí – neviditelná a nezměnitelná. Bez uložené hodnoty převezme tu starou.
+    entities.append(EnergoStropNumber(energo, data["energoterma"], entry))
     async_add_entities(entities)
+
+
+class EnergoStropNumber(FveNumber):
+    """Energoterma – max. výkon (strop 40014). 0 = bez omezení."""
+
+    def __init__(self, energo, energoterma, entry: ConfigEntry) -> None:
+        super().__init__(energo, entry, E_STROP_KEY, "Energo strop", 0.0, E_STROP_MAX, 100.0, 0.0,
+                         None, "mdi:speedometer", energoterma.set_strop)
+        self._et = energoterma
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_number_data()
+        if last is None or last.native_value is None:
+            # přechod z verze ≤ b48: strop byl poloha slideru při převzetí
+            stary = self._et.stary_strop()
+            if stary is not None:
+                self._attr_native_value = float(stary)
+        await super().async_added_to_hass()
 
 
 class PozadovanaMistnostNumber(NumberEntity):
