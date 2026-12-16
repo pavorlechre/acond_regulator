@@ -285,24 +285,6 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class EnergoStropNumber(FveNumber):
-    """Energoterma – max. výkon (strop 40014). 0 = bez omezení."""
-
-    def __init__(self, energo, energoterma, entry: ConfigEntry) -> None:
-        super().__init__(energo, entry, E_STROP_KEY, "Energo strop", 0.0, E_STROP_MAX, 100.0, 0.0,
-                         None, "mdi:speedometer", energoterma.set_strop)
-        self._et = energoterma
-
-    async def async_added_to_hass(self) -> None:
-        last = await self.async_get_last_number_data()
-        if last is None or last.native_value is None:
-            # přechod z verze ≤ b48: strop byl poloha slideru při převzetí
-            stary = self._et.stary_strop()
-            if stary is not None:
-                self._attr_native_value = float(stary)
-        await super().async_added_to_hass()
-
-
 class PozadovanaMistnostNumber(NumberEntity):
     """Požadovaná teplota místnosti tak, jak ji chce uživatel.
 
@@ -658,3 +640,23 @@ class FveNumber(RestoreNumber):
         self._setter(float(value))
         self.async_write_ha_state()
         await self._fve.async_apply_config()
+
+
+class EnergoStropNumber(FveNumber):
+    """Energoterma – max. výkon (strop 40014). 0 = bez omezení."""
+
+    def __init__(self, energo, energoterma, entry: ConfigEntry) -> None:
+        super().__init__(energo, entry, E_STROP_KEY, "Energo strop", 0.0, E_STROP_MAX, 100.0, 0.0,
+                         None, "mdi:speedometer", energoterma.set_strop)
+        self._et = energoterma
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_number_data()
+        if last is None or last.native_value is None:
+            # přechod z verze ≤ b48: strop byl poloha slideru při převzetí
+            stary = self._et.stary_strop()
+            if stary is not None:
+                self._attr_native_value = float(stary)
+        await super().async_added_to_hass()
+
+
