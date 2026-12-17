@@ -42,6 +42,8 @@ from .const import (
     E_PRAH_MAX,
     E_PRAH_STEP,
     E_UA_MAX,
+    PRUKAZ_CENA_DEFAULT, PRUKAZ_CENA_KEY, PRUKAZ_PENB_KEY,
+    PRUKAZ_TEPLOTA_DEFAULT, PRUKAZ_TEPLOTA_KEY,
     ROOM_SET_MAX,
     ROOM_SET_MIN,
     CURVE_KEYS,
@@ -282,6 +284,15 @@ async def async_setup_entry(
     # slideru 40014 (PRO: W). 0 = bez omezení (maximum rozsahu). Dřív to byla poloha slideru
     # při převzetí – neviditelná a nezměnitelná. Bez uložené hodnoty převezme tu starou.
     entities.append(EnergoStropNumber(energo, data["energoterma"], entry))
+    # -> number.mar_prukaz_teplota / _cena / _penb (Průkaz domu, Vánoce 2026): jen pro výpočet
+    # průkazu, nic neřídí. FveNumber = RestoreNumber + po změně async_apply_config (překreslí).
+    prukaz = data["prukaz"]
+    entities.append(FveNumber(prukaz, entry, PRUKAZ_TEPLOTA_KEY, "Prukaz teplota",
+        16.0, 26.0, 0.5, PRUKAZ_TEPLOTA_DEFAULT, "°C", "mdi:home-thermometer", prukaz.set_teplota))
+    entities.append(FveNumber(prukaz, entry, PRUKAZ_CENA_KEY, "Prukaz cena",
+        0.0, 20.0, 0.01, PRUKAZ_CENA_DEFAULT, "Kč/kWh", "mdi:cash", prukaz.set_cena))
+    entities.append(FveNumber(prukaz, entry, PRUKAZ_PENB_KEY, "Prukaz penb",
+        0.0, 50.0, 0.1, 0.0, "kW", "mdi:file-certificate-outline", prukaz.set_penb))
     async_add_entities(entities)
 
 

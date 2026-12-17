@@ -44,6 +44,7 @@ from homeassistant.helpers.event import (
 
 from .const import (
     E_ENERGIE_KEY,
+    signal_prukaz_updated,
     signal_e_updated,
     ACOND_BIT_DEFROST,
     ACOND_COMP_BIT,
@@ -338,8 +339,50 @@ async def async_setup_entry(
             Vykon24Image(hass, coordinator, entry),
             MiniTeplotyImage(hass, coordinator, entry),
             TopiAiImage(hass, data["topi_ai"], entry),     # -> image.mar_topi_ai
+            PrukazImage(hass, data["prukaz"], entry),      # -> image.mar_prukaz
         ]
     )
+
+
+class PrukazImage(ImageEntity):
+    """Průkaz domu (Vánoce 2026) – kreslí se až na vyžádání, čísla v tu chvíli.
+
+    Překreslí se po změně nastavení průkazu (teplota, cena, PENB, výzdoba) a
+    jednou za hodinu (nové denní body, Statistika). -> image.mar_prukaz
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "Prukaz"
+    _attr_content_type = "image/png"
+
+    def __init__(self, hass: HomeAssistant, prukaz, entry: ConfigEntry) -> None:
+        ImageEntity.__init__(self, hass)
+        self._prukaz = prukaz
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_prukaz_png"
+        self._attr_device_info = device_info(entry.entry_id)
+        self._attr_image_last_updated = dt_util.utcnow()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, signal_prukaz_updated(self._entry.entry_id), self._obnov))
+        self.async_on_remove(async_track_time_interval(
+            self.hass, self._obnov, dt.timedelta(hours=1)))
+
+    @callback
+    def _obnov(self, *_a) -> None:
+        self._attr_image_last_updated = dt_util.utcnow()
+        self.async_write_ha_state()
+
+    async def async_image(self) -> bytes | None:
+        from .prukaz_png import build_png
+        try:
+            r = self._prukaz.spocitej()
+        except Exception:  # noqa: BLE001 – dárek nesmí shodit integraci
+            _LOGGER.exception("Průkaz domu: výpočet selhal")
+            return None
+        return await self.hass.async_add_executor_job(build_png, r)
 
 
 class CurveImage(CoordinatorEntity[MarCoordinator], ImageEntity):

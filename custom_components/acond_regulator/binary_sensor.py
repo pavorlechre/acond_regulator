@@ -25,6 +25,9 @@ from .const import (
     OKNA_MAX_WINDOWS,
     OKNA_VALID_KEY,
     PROFIL_KOLIZE_KEY,
+    PRUKAZ_ODEMCENO_KEY,
+    PRUKAZ_VANOCE_KEY,
+    signal_prukaz_updated,
     device_info,
     signal_dennoc_updated,
     signal_fve_updated,
@@ -46,7 +49,44 @@ async def async_setup_entry(
         + [FveAktivni(data["fve"], data["topeni"], entry)]
         + [MaFve(data["fve"], entry)]
         + [ProfilKolize(data["profily"], entry)]
+        + [PrukazBinary(data["prukaz"], entry, PRUKAZ_ODEMCENO_KEY, "Prukaz",
+                        "mdi:file-certificate-outline", lambda p: p.odemceno),
+           PrukazBinary(data["prukaz"], entry, PRUKAZ_VANOCE_KEY, "Vanoce",
+                        "mdi:pine-tree", lambda p: p.vyzdoba)]
     )
+
+
+class PrukazBinary(BinarySensorEntity):
+    """Vánoce 2026: binary_sensor.mar_prukaz (tlačítko Průkaz domu v podmenu Statistiky,
+    od Štědrého dne) a binary_sensor.mar_vanoce (výzdoba schématu 24. 12. – 6. 1.).
+    Přepočet o půlnoci a při změně select.mar_vanoce."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, prukaz, entry: ConfigEntry, key: str, name: str, icon: str, fn) -> None:
+        self._prukaz = prukaz
+        self._fn = fn
+        self._entry = entry
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_unique_id = f"{entry.entry_id}_{key}_bin"
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_prukaz_updated(self._entry.entry_id), self._refresh
+            )
+        )
+
+    @callback
+    def _refresh(self) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._fn(self._prukaz))
 
 
 class DenNocWindowValid(BinarySensorEntity):

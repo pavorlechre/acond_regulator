@@ -1245,3 +1245,25 @@ def signal_topi_ai_updated(entry_id: str) -> str:
 def signal_export_updated(entry_id: str) -> str:
     """Dispatcher signál exportu (ExportManager -> sensor/select)."""
     return f"{DOMAIN}_export_updated_{entry_id}"
+
+
+# --- Průkaz domu (Statistika › Průkaz domu, Vánoce 2026) ----------------------
+# Tepelná ztráta změřená z dat, tabulka TZ, sezóna po měsících s cenou, TUV,
+# návrh křivky Ekvitermy (prukaz.py, prukaz_vypocet.py, prukaz_png.py).
+PRUKAZ_TEPLOTA_KEY = "prukaz_teplota"      # -> number.mar_prukaz_teplota (°C v domě)
+PRUKAZ_TEPLOTA_DEFAULT = 22.0
+PRUKAZ_CENA_KEY = "prukaz_cena"            # -> number.mar_prukaz_cena (Kč/kWh)
+PRUKAZ_CENA_DEFAULT = 5.0
+PRUKAZ_PENB_KEY = "prukaz_penb"            # -> number.mar_prukaz_penb (kW podle PENB, 0 = nevyplněno)
+PRUKAZ_VANOCE_KEY = "vanoce"               # -> select.mar_vanoce / binary_sensor.mar_vanoce
+PRUKAZ_ODEMCENO_KEY = "prukaz"             # -> binary_sensor.mar_prukaz (tlačítko v podmenu)
+VANOCE_AUTO = "Automaticky"
+VANOCE_ZAP = "Zapnuto"
+VANOCE_VYP = "Vypnuto"
+VANOCE_MOZNOSTI = [VANOCE_AUTO, VANOCE_ZAP, VANOCE_VYP]
+PRUKAZ_OD = (2026, 12, 24)                 # tlačítko Průkaz domu se samo objeví na Štědrý den
+
+
+def signal_prukaz_updated(entry_id: str) -> str:
+    """Dispatcher signál Průkazu domu (nastavení, výzdoba -> image/binary_sensor/select)."""
+    return f"{DOMAIN}_prukaz_updated_{entry_id}"
