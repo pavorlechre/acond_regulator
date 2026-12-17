@@ -2038,6 +2038,18 @@ views:
         tap_action:
           action: navigate
           navigation_path: /dashboard-pokus2/statistika2
+      - type: conditional
+        conditions:
+        - condition: state
+          entity: binary_sensor.mar_prukaz
+          state: 'on'
+        card:
+          type: button
+          name: Průkaz domu
+          icon: mdi:home-heart
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-pokus2/prukaz
   - type: grid
     column_span: 2
     cards:
@@ -2368,6 +2380,18 @@ views:
         icon: mdi:chart-bar
         tap_action:
           action: none
+      - type: conditional
+        conditions:
+        - condition: state
+          entity: binary_sensor.mar_prukaz
+          state: 'on'
+        card:
+          type: button
+          name: Průkaz domu
+          icon: mdi:home-heart
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-pokus2/prukaz
   - type: grid
     cards:
     - type: heading
@@ -2514,6 +2538,82 @@ views:
       tap_action:
         action: url
         url_path: /mar-prirucka/index.html#trendy
+- type: sections
+  title: Průkaz domu
+  path: prukaz
+  icon: mdi:home-heart
+  max_columns: 2
+  subview: true
+  back_path: /dashboard-pokus2/statistika
+  sections:
+  - type: grid
+    column_span: 2
+    cards:
+    - type: horizontal-stack
+      cards:
+      - type: button
+        name: Statistika
+        icon: mdi:counter
+        tap_action:
+          action: navigate
+          navigation_path: /dashboard-pokus2/statistika
+      - type: button
+        name: Trendy
+        icon: mdi:chart-bar
+        tap_action:
+          action: navigate
+          navigation_path: /dashboard-pokus2/statistika2
+      - type: button
+        name: ● Průkaz domu
+        icon: mdi:home-heart
+        tap_action:
+          action: none
+  - type: grid
+    cards:
+    - type: picture-entity
+      entity: image.mar_prukaz
+      show_name: false
+      show_state: false
+      tap_action:
+        action: none
+      hold_action:
+        action: none
+  - type: grid
+    cards:
+    - type: heading
+      heading: Spočítej pro svůj dům
+    - type: entities
+      entities:
+      - entity: number.mar_prukaz_teplota
+        name: Teplota v domě
+      - entity: number.mar_prukaz_cena
+        name: Cena elektřiny (Kč/kWh)
+      - entity: number.mar_prukaz_penb
+        name: Ztráta podle PENB / projektu (kW)
+      - type: section
+        label: Vánoce
+      - entity: select.mar_vanoce
+        name: Výzdoba schématu
+    - type: markdown
+      content: '**Jak číst průkaz**
+
+
+        **UA** je tepelná charakteristika domu ve wattech na stupeň. MaR ji měří sám z toho, kolik tepla dům denně spotřebuje a jaký je rozdíl mezi domem a venkem (stačí 3 dny topení, přesnější je po 10 dnech).
+
+
+        **Teplota v domě** a **cena** jsou jen pro výpočet – na topení nesahají. Cenu zadej i s distribucí a DPH (celkovou cenu za kWh z vyúčtování).
+
+
+        **PENB / projekt**: ztráta z průkazu energetické náročnosti nebo z projektu topení (při výpočtové teplotě). Nech 0, když ji neznáš.
+
+
+        **Sezóna** je odhad pro běžný rok (normál ČR přepočtený na nadmořskou výšku z nastavení Home Assistantu). Elektřina počítá s COP tvého stroje, změřeným ve Statistice. Ohřev vody je z posledních dní.
+
+
+        **Návrh křivky** je jen inspirace – sám nic nemění. Křivka se nastavuje v okně Ekviterma.
+
+
+        Obrázek se překresluje sám (po změně nastavení a jednou za hodinu).'
 - type: sections
   title: Export statistiky
   path: statistika_export
@@ -2681,6 +2781,38 @@ views:
           top: 50%
           left: 50%
           width: 100%
+      - type: conditional
+        conditions:
+        - entity: binary_sensor.mar_vanoce
+          state: 'on'
+        elements:
+        - type: image
+          image: /mar-schema/v-vanoce.svg?v=0190
+          tap_action:
+            action: none
+          style:
+            top: 50%
+            left: 50%
+            width: 100%
+            pointer-events: none
+        - type: image
+          image: /mar-schema/v-vanoce-snih.svg?v=0190
+          tap_action:
+            action: none
+          style:
+            top: 38.571%
+            left: 17.833%
+            width: 35.667%
+            pointer-events: none
+        - type: image
+          image: /mar-schema/v-vanoce-svetla.svg?v=0190
+          tap_action:
+            action: none
+          style:
+            top: 64.000%
+            left: 96.000%
+            width: 8.000%
+            pointer-events: none
       - type: conditional
         conditions:
         - entity: binary_sensor.acond_30045_hp_comp_bit_2

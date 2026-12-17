@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="1104 376 96 144" width="96" height="144">
+<circle cx="1140" cy="422" r="7" fill="#ffd54a" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="1.40s" begin="0.00s" repeatCount="indefinite"/></circle>
+<circle cx="1140" cy="422" r="3.4" fill="#ffd54a" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="1.40s" begin="0.00s" repeatCount="indefinite"/></circle>
+<circle cx="1163" cy="428" r="7" fill="#ff5a4a" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="1.77s" begin="-0.29s" repeatCount="indefinite"/></circle>
+<circle cx="1163" cy="428" r="3.4" fill="#ff5a4a" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="1.77s" begin="-0.29s" repeatCount="indefinite"/></circle>
+<circle cx="1152" cy="444" r="7" fill="#6fb3ff" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="2.14s" begin="-0.58s" repeatCount="indefinite"/></circle>
+<circle cx="1152" cy="444" r="3.4" fill="#6fb3ff" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="2.14s" begin="-0.58s" repeatCount="indefinite"/></circle>
+<circle cx="1131" cy="454" r="7" fill="#ffffff" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="1.41s" begin="-0.87s" repeatCount="indefinite"/></circle>
+<circle cx="1131" cy="454" r="3.4" fill="#ffffff" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="1.41s" begin="-0.87s" repeatCount="indefinite"/></circle>
+<circle cx="1172" cy="458" r="7" fill="#ff9de0" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="1.78s" begin="-1.16s" repeatCount="indefinite"/></circle>
+<circle cx="1172" cy="458" r="3.4" fill="#ff9de0" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="1.78s" begin="-1.16s" repeatCount="indefinite"/></circle>
+<circle cx="1146" cy="470" r="7" fill="#ffd54a" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="2.15s" begin="-1.45s" repeatCount="indefinite"/></circle>
+<circle cx="1146" cy="470" r="3.4" fill="#ffd54a" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="2.15s" begin="-1.45s" repeatCount="indefinite"/></circle>
+<circle cx="1124" cy="484" r="7" fill="#ff5a4a" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="1.42s" begin="-1.74s" repeatCount="indefinite"/></circle>
+<circle cx="1124" cy="484" r="3.4" fill="#ff5a4a" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="1.42s" begin="-1.74s" repeatCount="indefinite"/></circle>
+<circle cx="1162" cy="486" r="7" fill="#6fb3ff" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="1.79s" begin="-2.03s" repeatCount="indefinite"/></circle>
+<circle cx="1162" cy="486" r="3.4" fill="#6fb3ff" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="1.79s" begin="-2.03s" repeatCount="indefinite"/></circle>
+<circle cx="1182" cy="492" r="7" fill="#ffffff" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="2.16s" begin="-2.32s" repeatCount="indefinite"/></circle>
+<circle cx="1182" cy="492" r="3.4" fill="#ffffff" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="2.16s" begin="-2.32s" repeatCount="indefinite"/></circle>
+<circle cx="1138" cy="497" r="7" fill="#ff9de0" opacity="0.25"><animate attributeName="opacity" values="0.05;0.45;0.05" dur="1.43s" begin="-2.61s" repeatCount="indefinite"/></circle>
+<circle cx="1138" cy="497" r="3.4" fill="#ff9de0" stroke="#2b3138" stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" dur="1.43s" begin="-2.61s" repeatCount="indefinite"/></circle>
+<circle cx="1152" cy="394" r="14" fill="#ffd54a" opacity="0.3"><animate attributeName="r" values="10;16;10" dur="2.4s" repeatCount="indefinite"/></circle>
+<polygon points="1152.0 383.0 1154.7 390.3 1162.5 390.6 1156.4 395.4 1158.5 402.9 1152.0 398.6 1145.5 402.9 1147.6 395.4 1141.5 390.6 1149.3 390.3" fill="#ffd54a" stroke="#c99a12" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>

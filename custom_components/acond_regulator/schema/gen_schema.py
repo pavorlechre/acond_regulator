@@ -375,6 +375,9 @@ VYREZY = {
     "el-panely": (366, 117, 244, 20),     # x 376–600, y 127
     "el-bat":    (710, 117, 140, 20),     # x 720–840, y 127
     "el-dum":    (650, 150, 20, 66),      # x 660, y 160–206
+    # Vánoce (24. 12. – 6. 1.): pohyblivé části výzdoby jen ve výřezech
+    "vanoce-snih":   (0, 0, 428, 540),    # sníh padá jen venku (vlevo od zdi)
+    "vanoce-svetla": (1104, 376, 96, 144),  # světýlka na stromečku
 }
 
 
@@ -456,6 +459,8 @@ def vrstvy() -> dict[str, str]:
     v["v-el-dum"] = platno(
         kulicky("t_ed", T_EL_DUM, 1, KULICKA_EL, r=5), xlink=True)
 
+    v.update(vanoce())
+
     # ořez na výřezy (obsah se nemění, jen velikost obrázku)
     for jm in list(v):
         box = vyrez_vrstvy(jm)
@@ -463,6 +468,154 @@ def vrstvy() -> dict[str, str]:
             v[jm] = v[jm].replace(f'viewBox="0 0 {W} {H}" width="{W}" height="{H}"',
                                   f'viewBox="{box[0]} {box[1]} {box[2]} {box[3]}" '
                                   f'width="{box[2]}" height="{box[3]}"', 1)
+    return v
+
+
+# ══════════════════════════════════════════════════════════════════════════
+#  VÁNOCE — výzdoba 24. 12. – 6. 1. (binary_sensor.mar_vanoce, Vánoce 2026)
+# ══════════════════════════════════════════════════════════════════════════
+#  v-vanoce          statická: čepice sněhu, závěj venku, stromeček s dárky v domě
+#  v-vanoce-snih     výřez: padající sníh jen venku (vlevo od zdi)
+#  v-vanoce-svetla   výřez: blikající světýlka a zářící hvězda na stromečku
+
+SNIH = "#ffffff"
+SNIH_OKRAJ = "#c9d4e2"
+SNIH_VLOCKA = "#7f9cc4"
+STROM_X, STROM_Y0, STROM_Y1 = 1152, 392, 506      # střed, vršek, spodek koruny
+
+
+def _cepice(x0: float, x1: float, y: float, h: float = 9) -> str:
+    """Sněhová čepice na hraně x0–x1 v úrovni y (vlnitý spodek, kulatý vršek)."""
+    w = x1 - x0
+    d = (f"M{x0 - 3} {y + 2} Q{x0 - 2} {y - h} {x0 + w * 0.2} {y - h + 1} "
+         f"Q{x0 + w * 0.5} {y - h - 3} {x0 + w * 0.8} {y - h + 1} "
+         f"Q{x1 + 2} {y - h} {x1 + 3} {y + 2} ")
+    # krápníčky dolů
+    n = max(3, int(w // 22))
+    for i in range(n, 0, -1):
+        xa = x0 + w * i / n
+        xb = x0 + w * (i - 0.5) / n
+        hl = 4 + (i * 7 % 5)
+        d += f"Q{xb + 4} {y + 2} {xb} {y + hl} Q{xb - 4} {y + 2} {xa - w / n} {y + 2} "
+    d += "Z"
+    return (f'<path d="{d}" fill="{SNIH}" stroke="{SNIH_OKRAJ}" stroke-width="1.5" '
+            f'stroke-linejoin="round"/>')
+
+
+def _vlocka(r: float) -> str:
+    """Šesticípá vločka kolem (0,0)."""
+    car = []
+    for k in range(6):
+        a = math.radians(60 * k)
+        x, y = r * math.cos(a), r * math.sin(a)
+        car.append(f"M0 0 L{x:.1f} {y:.1f}")
+        # ramínka
+        for t in (0.55,):
+            bx, by = x * t, y * t
+            for da in (35, -35):
+                b = a + math.radians(da)
+                car.append(f"M{bx:.1f} {by:.1f} L{bx + r * 0.32 * math.cos(b):.1f} "
+                           f"{by + r * 0.32 * math.sin(b):.1f}")
+    return (f'<path d="{" ".join(car)}" stroke="{SNIH_VLOCKA}" stroke-width="1.8" '
+            f'stroke-linecap="round" fill="none"/>')
+
+
+def _darek(x, y, w, h, barva, stuha) -> list[str]:
+    return [
+        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2" fill="{barva}" '
+        f'stroke="{TMAVA}" stroke-width="1.2"/>',
+        f'<rect x="{x + w / 2 - 2.5}" y="{y}" width="5" height="{h}" fill="{stuha}"/>',
+        f'<rect x="{x}" y="{y + h / 2 - 2.5}" width="{w}" height="5" fill="{stuha}"/>',
+        f'<path d="M{x + w / 2} {y} q-9 -9 -10 0 q1 4 10 0 q9 -9 10 0 q-1 4 -10 0" '
+        f'fill="{stuha}" stroke="{TMAVA}" stroke-width="0.8"/>',
+    ]
+
+
+# světýlka: (x, y) na stromečku
+SVETLA = [(1140, 422), (1163, 428), (1152, 444), (1131, 454), (1172, 458),
+          (1146, 470), (1124, 484), (1162, 486), (1182, 492), (1138, 497)]
+SVETLA_BARVY = ["#ffd54a", "#ff5a4a", "#6fb3ff", "#ffffff", "#ff9de0"]
+
+
+def vanoce() -> dict[str, str]:
+    v: dict[str, str] = {}
+    r: list[str] = []
+
+    # závěj venku (pod tepelným čerpadlem a kolem nohou)
+    r.append(f'<path d="M0 548 Q40 536 90 543 Q140 551 190 541 Q250 531 300 542 '
+             f'Q360 552 426 540 L426 560 L0 560 Z" fill="{SNIH}" stroke="{SNIH_OKRAJ}" '
+             f'stroke-width="1.5"/>')
+    # čepice: tepelné čerpadlo, panely, střídač, baterie, stožár
+    r.append(_cepice(58, 300, 381, 12))
+    r.append(_cepice(201, 283, 97))
+    r.append(_cepice(293, 375, 97))
+    r.append(_cepice(843, 913, 101, 8))
+    r.append(f'<path d="M56 35 Q100 22 144 35 Q100 31 56 35 Z" fill="{SNIH}" '
+             f'stroke="{SNIH_OKRAJ}" stroke-width="1.2"/>')
+
+    # stromeček v domě vpravo od Topné soustavy
+    cx, y0, y1 = STROM_X, STROM_Y0, STROM_Y1
+    patra = [(y0 + 8, y0 + 50, 26), (y0 + 32, y0 + 82, 35), (y0 + 58, y1, 44)]
+    for top, spod, pol in patra:
+        r.append(f'<path d="M{cx} {top} L{cx - pol} {spod} Q{cx} {spod + 7} {cx + pol} {spod} Z" '
+                 f'fill="#2e7d4f" stroke="#1d5235" stroke-width="2" stroke-linejoin="round"/>')
+    # řetěz
+    r.append(f'<path d="M{cx - 20} {y0 + 42} Q{cx} {y0 + 52} {cx + 22} {y0 + 40} '
+             f'M{cx - 30} {y0 + 72} Q{cx} {y0 + 86} {cx + 33} {y0 + 70} '
+             f'M{cx - 40} {y0 + 100} Q{cx} {y0 + 114} {cx + 42} {y0 + 99}" '
+             f'fill="none" stroke="#e0b23a" stroke-width="2" stroke-dasharray="1 4" '
+             f'stroke-linecap="round"/>')
+    r.append(f'<rect x="{cx - 7}" y="{y1 + 2}" width="14" height="12" fill="#7a4a2a" '
+             f'stroke="{TMAVA}" stroke-width="1.2"/>')
+    # dárky pod stromečkem (mezi trubkou a okrajem)
+    r += _darek(1138, 528, 22, 18, "#d64541", "#f2c94c")
+    r += _darek(1164, 522, 26, 24, "#3f6fd6", "#ffffff")
+    v["v-vanoce"] = platno(r, xlink=True)
+
+    # padající sníh – jen venku; začátky posunuté, ať je hned rozprostřený
+    rng = [(23, 9.5, 5.0), (61, 12.0, 3.5), (97, 8.0, 4.5), (131, 11.0, 3.0),
+           (168, 9.0, 5.5), (203, 13.0, 3.5), (239, 10.0, 4.0), (277, 8.5, 5.0),
+           (311, 12.5, 3.0), (349, 9.5, 4.5), (387, 11.5, 3.5), (409, 10.5, 5.0),
+           (44, 14.0, 3.0), (152, 13.5, 4.0), (258, 14.5, 3.0), (366, 13.0, 4.0),
+           (12, 11.0, 4.0), (115, 10.0, 3.0), (222, 9.0, 3.5), (330, 10.0, 5.5),
+           (79, 12.0, 4.5), (186, 10.5, 3.0), (295, 11.0, 4.5), (398, 9.0, 3.5)]
+    s: list[str] = []
+    for i, (x, dur, vel) in enumerate(rng):
+        zac = -(i * 0.37 % 1.0) * dur
+        drift = 14 if i % 2 else -14
+        s.append(
+            f'<g transform="translate({x} {(i * 97) % 520})">'
+            f'<animateTransform attributeName="transform" type="translate" '
+            f'values="{x} -12; {x + drift} 260; {x - drift / 2} 530" dur="{dur}s" '
+            f'begin="{zac:.2f}s" repeatCount="indefinite"/>'
+            + (_vlocka(vel * 1.7) if i % 2 == 0 else
+               f'<circle r="{vel * 0.8:.1f}" fill="{SNIH}" stroke="{SNIH_VLOCKA}" '
+               f'stroke-width="1.3"/>')
+            + '</g>')
+    v["v-vanoce-snih"] = platno(s, xlink=True)
+
+    # světýlka a hvězda
+    l: list[str] = []
+    for i, (x, y) in enumerate(SVETLA):
+        b = SVETLA_BARVY[i % len(SVETLA_BARVY)]
+        dur = 1.4 + (i * 0.37 % 1.1)
+        l.append(f'<circle cx="{x}" cy="{y}" r="7" fill="{b}" opacity="0.25">'
+                 f'<animate attributeName="opacity" values="0.05;0.45;0.05" dur="{dur:.2f}s" '
+                 f'begin="{-i * 0.29:.2f}s" repeatCount="indefinite"/></circle>')
+        l.append(f'<circle cx="{x}" cy="{y}" r="3.4" fill="{b}" stroke="{TMAVA}" '
+                 f'stroke-width="0.6"><animate attributeName="opacity" values="1;0.35;1" '
+                 f'dur="{dur:.2f}s" begin="{-i * 0.29:.2f}s" repeatCount="indefinite"/></circle>')
+    hv = []
+    for k in range(10):
+        rr = 11 if k % 2 == 0 else 4.6
+        a = math.radians(-90 + 36 * k)
+        hv.append(f"{STROM_X + rr * math.cos(a):.1f} {STROM_Y0 + 2 + rr * math.sin(a):.1f}")
+    l.append(f'<circle cx="{STROM_X}" cy="{STROM_Y0 + 2}" r="14" fill="#ffd54a" opacity="0.3">'
+             f'<animate attributeName="r" values="10;16;10" dur="2.4s" repeatCount="indefinite"/>'
+             f'</circle>')
+    l.append(f'<polygon points="{" ".join(hv)}" fill="#ffd54a" stroke="#c99a12" '
+             f'stroke-width="1.2" stroke-linejoin="round"/>')
+    v["v-vanoce-svetla"] = platno(l, xlink=True)
     return v
 
 

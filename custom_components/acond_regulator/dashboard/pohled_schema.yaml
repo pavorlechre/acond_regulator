@@ -20,6 +20,38 @@
           width: 100%
       - type: conditional
         conditions:
+        - entity: binary_sensor.mar_vanoce
+          state: 'on'
+        elements:
+        - type: image
+          image: /mar-schema/v-vanoce.svg?v=0190
+          tap_action:
+            action: none
+          style:
+            top: 50%
+            left: 50%
+            width: 100%
+            pointer-events: none
+        - type: image
+          image: /mar-schema/v-vanoce-snih.svg?v=0190
+          tap_action:
+            action: none
+          style:
+            top: 38.571%
+            left: 17.833%
+            width: 35.667%
+            pointer-events: none
+        - type: image
+          image: /mar-schema/v-vanoce-svetla.svg?v=0190
+          tap_action:
+            action: none
+          style:
+            top: 64.000%
+            left: 96.000%
+            width: 8.000%
+            pointer-events: none
+      - type: conditional
+        conditions:
         - entity: binary_sensor.acond_30045_hp_comp_bit_2
           state: 'on'
         - entity: binary_sensor.acond_30007_tc_status_bit_3
