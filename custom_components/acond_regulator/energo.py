@@ -127,11 +127,13 @@ class EnergoBilance:
         self.stop = E_STOP_DEFAULT
         self.dluh = 0.0                    # kWh, + = dům dluží
         self.prutok = Prutok()
-        self.body: list[dict] = []         # denní body TZ: {d, q, dt, h}
+        self.body: list[dict] = []         # denní body TZ: {d, q, dt, h[, w]}
         self._den: str | None = None       # rozpracovaný den
         self._den_q = 0.0                  # kWh do domu dnes
         self._den_dt = 0.0                 # Σ ΔT·h
         self._den_h = 0.0                  # h dat dnes
+        self._den_w = 0.0                  # Σ (zpátečka − místnost)·h mimo TUV/odmraz (Průkaz domu)
+        self._den_wh = 0.0                 # h k tomu
         self.odmraz_dnes = 0.0             # kWh (záporné = ztráta)
         self._t: float | None = None       # monotonic posledního tiku
 
@@ -235,6 +237,8 @@ class EnergoBilance:
             self._den_q = float(den.get("q") or 0.0)
             self._den_dt = float(den.get("dt") or 0.0)
             self._den_h = float(den.get("h") or 0.0)
+            self._den_w = float(den.get("w") or 0.0)
+            self._den_wh = float(den.get("wh") or 0.0)
             self.odmraz_dnes = float(den.get("o") or 0.0)
 
     async def _save(self) -> None:
@@ -243,7 +247,8 @@ class EnergoBilance:
             "prutok": self.prutok.as_dict(),
             "body": self.body[-60:],
             "den": {"d": self._den, "q": round(self._den_q, 3), "dt": round(self._den_dt, 3),
-                    "h": round(self._den_h, 4), "o": round(self.odmraz_dnes, 3)},
+                    "h": round(self._den_h, 4), "o": round(self.odmraz_dnes, 3),
+                    "w": round(self._den_w, 3), "wh": round(self._den_wh, 4)},
         })
 
     async def async_start(self) -> None:
@@ -316,6 +321,11 @@ class EnergoBilance:
             if room is not None and te is not None:
                 self._den_dt += (room - te) * h
                 self._den_h += h
+            # Průkaz domu: jak teplá voda (zpátečka) dům ohřeje – charakteristika otopné
+            # soustavy pro návrh křivky. Mimo TUV a odmraz (tam zpátečka nepatří domu).
+            if room is not None and ret is not None and not tuv and not odm:
+                self._den_w += (ret - room) * h
+                self._den_wh += h
             if self.tz is not None:
                 self.dluh += (self.tz - q) * h
                 self.dluh -= self.dluh * dt_s / E_ZAPOMINANI_S
@@ -370,14 +380,18 @@ class EnergoBilance:
             return
         if self._den_h >= E_BOD_HODIN_MIN and self._den_q > 0:
             # bod přepočtený na celý den (ΔT·24 h), ať chybějící hodiny nezkreslí UA
-            self.body.append({"d": self._den, "q": round(self._den_q * 24 / self._den_h, 2),
-                              "dt": round(self._den_dt / self._den_h * 24, 2),
-                              "h": round(self._den_h, 1)})
+            bod = {"d": self._den, "q": round(self._den_q * 24 / self._den_h, 2),
+                   "dt": round(self._den_dt / self._den_h * 24, 2),
+                   "h": round(self._den_h, 1)}
+            if self._den_wh >= E_BOD_HODIN_MIN:
+                bod["w"] = round(self._den_w / self._den_wh, 2)   # Ø zpátečka − místnost (K)
+            self.body.append(bod)
             self.body = self.body[-60:]
             _LOGGER.info("Energoterma: denní bod %s – %.1f kWh, ΔT Ø %.1f K -> UA automat %s W/K",
                          self._den, self._den_q, self._den_dt / self._den_h, self.ua_auto)
         self._den = dnes
         self._den_q = self._den_dt = self._den_h = 0.0
+        self._den_w = self._den_wh = 0.0
         self.odmraz_dnes = 0.0
         self.hass.async_create_task(self._save())
 
