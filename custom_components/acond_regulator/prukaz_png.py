@@ -230,14 +230,18 @@ def build_png(r: dict) -> bytes:
 
     # ---- 2) tabulka TZ -------------------------------------------------------
     p.nadpis("2", f"Tepelná ztráta podle venkovní teploty · uvnitř {_n(ti, 1)} °C")
-    sl = [("Venku", 170, "l"), ("Ztráta (kW)", 170, "r"), ("Za den (kWh)", sirka - 340, "r")]
+    sl = [("Venku", 160, "l"), ("Rozdíl ΔT", 120, "r"), ("Ztráta (kW)", 130, "r"),
+          ("Za den (kWh)", sirka - 410, "r")]
     radky = []
     for x in r["tz"]:
         nazev = f"{_t(x['te'])} °C" + ("  výpočtová" if x["vypoctova"] else "")
-        radky.append({"h": [nazev, _n(x["kw"], 1), _n(x["kwh"])],
+        dt = max(0.0, ti - x["te"])
+        radky.append({"h": [nazev, f"{_n(dt, 1)} K", _n(x["kw"], 1), _n(x["kwh"])],
                       "styl": "zvyrazni" if x["vypoctova"] else None})
     p.tabulka(sl, radky)
-    p.odstavec(PAD + 4, f"Výpočtová teplota {_t(tv)} °C je odhad podle nadmořské výšky. "
+    p.odstavec(PAD + 4, "Ztráta závisí jen na rozdílu teplot uvnitř a venku (ΔT) – podle sloupce "
+               "Rozdíl platí tabulka pro jakoukoli teplotu v domě. "
+               f"Výpočtová teplota {_t(tv)} °C je odhad podle nadmořské výšky. "
                "Takhle tabulku uvádí projekt topení – tady je ale z měření.", 10, sirka - 8,
                fill=C_MUTED)
 
@@ -292,8 +296,8 @@ def build_png(r: dict) -> bytes:
             ted = "–" if b["ted"] is None else f"{_n(b['ted'], 1)} °C"
             radky.append({"h": [f"{_t(b['te'])} °C", ted, (navrh, C_GROUP)]})
         p.tabulka(sl, radky)
-        p.odstavec(PAD + 4, f"Spočteno ze ztráty domu a z toho, jak teplá voda dům ohřeje "
-                   f"(naměřeno za {r['k_dni']} dní). Je to návrh pro inspiraci – sám nic "
+        p.odstavec(PAD + 4, f"Spočteno ze ztráty domu a z toho, jak teplá voda dům ohřeje, "
+                   f"když čerpadlo topí (naměřeno za {r['k_dni']} dní). Je to návrh pro inspiraci – sám nic "
                    "nemění; křivka se nastavuje v okně Ekviterma. Hodí se hlavně tomu, kdo "
                    "MaR zatím jen sleduje.", 11, sirka - 8, fill=C_LABEL)
     else:

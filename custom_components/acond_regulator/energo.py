@@ -49,6 +49,7 @@ from .const import (
     ACOND_TEPELNY_VYKON,
     DOMAIN,
     E_BOD_HODIN_MIN,
+    E_BOD_BEH_HODIN_MIN,
     E_C_HODIN,
     E_DLUH_MAX,
     E_MEZERA_S,
@@ -132,8 +133,9 @@ class EnergoBilance:
         self._den_q = 0.0                  # kWh do domu dnes
         self._den_dt = 0.0                 # Σ ΔT·h
         self._den_h = 0.0                  # h dat dnes
-        self._den_w = 0.0                  # Σ (zpátečka − místnost)·h mimo TUV/odmraz (Průkaz domu)
-        self._den_wh = 0.0                 # h k tomu
+        self._den_qb = 0.0                 # kWh do domu za běhu kompresoru (Průkaz domu)
+        self._den_wb = 0.0                 # Σ (zpátečka − místnost)·h za běhu, mimo TUV/odmraz
+        self._den_bh = 0.0                 # h běhu k tomu
         self.odmraz_dnes = 0.0             # kWh (záporné = ztráta)
         self._t: float | None = None       # monotonic posledního tiku
 
@@ -237,8 +239,9 @@ class EnergoBilance:
             self._den_q = float(den.get("q") or 0.0)
             self._den_dt = float(den.get("dt") or 0.0)
             self._den_h = float(den.get("h") or 0.0)
-            self._den_w = float(den.get("w") or 0.0)
-            self._den_wh = float(den.get("wh") or 0.0)
+            self._den_qb = float(den.get("qb") or 0.0)
+            self._den_wb = float(den.get("wb") or 0.0)
+            self._den_bh = float(den.get("bh") or 0.0)
             self.odmraz_dnes = float(den.get("o") or 0.0)
 
     async def _save(self) -> None:
@@ -248,7 +251,8 @@ class EnergoBilance:
             "body": self.body[-60:],
             "den": {"d": self._den, "q": round(self._den_q, 3), "dt": round(self._den_dt, 3),
                     "h": round(self._den_h, 4), "o": round(self.odmraz_dnes, 3),
-                    "w": round(self._den_w, 3), "wh": round(self._den_wh, 4)},
+                    "qb": round(self._den_qb, 3), "wb": round(self._den_wb, 3),
+                    "bh": round(self._den_bh, 4)},
         })
 
     async def async_start(self) -> None:
@@ -322,10 +326,14 @@ class EnergoBilance:
                 self._den_dt += (room - te) * h
                 self._den_h += h
             # Průkaz domu: jak teplá voda (zpátečka) dům ohřeje – charakteristika otopné
-            # soustavy pro návrh křivky. Mimo TUV a odmraz (tam zpátečka nepatří domu).
-            if room is not None and ret is not None and not tuv and not odm:
-                self._den_w += (ret - room) * h
-                self._den_wh += h
+            # soustavy pro návrh křivky. JEN když kompresor běží a dodává teplo domu:
+            # v pauze zpátečka chladne (17–20 °C) a průměr by návrh křivky stáhl o 1,5–2 K
+            # dolů (Pavel 21. 12. 2026). Mimo TUV a odmraz (tam zpátečka nepatří domu).
+            if (room is not None and ret is not None and not tuv and not odm
+                    and bezi and q is not None and q > 0):
+                self._den_qb += q * h
+                self._den_wb += (ret - room) * h
+                self._den_bh += h
             if self.tz is not None:
                 self.dluh += (self.tz - q) * h
                 self.dluh -= self.dluh * dt_s / E_ZAPOMINANI_S
@@ -383,15 +391,18 @@ class EnergoBilance:
             bod = {"d": self._den, "q": round(self._den_q * 24 / self._den_h, 2),
                    "dt": round(self._den_dt / self._den_h * 24, 2),
                    "h": round(self._den_h, 1)}
-            if self._den_wh >= E_BOD_HODIN_MIN:
-                bod["w"] = round(self._den_w / self._den_wh, 2)   # Ø zpátečka − místnost (K)
+            if self._den_bh >= E_BOD_BEH_HODIN_MIN and self._den_wb > 0:
+                # teplo za běhu (kWh) a Σ (zpátečka − místnost) × h za běhu (K·h)
+                bod["qb"] = round(self._den_qb, 2)
+                bod["wb"] = round(self._den_wb, 2)
+                bod["bh"] = round(self._den_bh, 1)
             self.body.append(bod)
             self.body = self.body[-60:]
             _LOGGER.info("Energoterma: denní bod %s – %.1f kWh, ΔT Ø %.1f K -> UA automat %s W/K",
                          self._den, self._den_q, self._den_dt / self._den_h, self.ua_auto)
         self._den = dnes
         self._den_q = self._den_dt = self._den_h = 0.0
-        self._den_w = self._den_wh = 0.0
+        self._den_qb = self._den_wb = self._den_bh = 0.0
         self.odmraz_dnes = 0.0
         self.hass.async_create_task(self._save())
 

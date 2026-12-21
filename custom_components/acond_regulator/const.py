@@ -1182,6 +1182,7 @@ E_PRUTOK_POLOCAS_MIN = 360   # …s poločasem zapomínání 6 h běhu
 E_UA_DNU = 14                # automat UA z posledních 14 denních bodů
 E_UA_DNU_MIN = 3
 E_BOD_HODIN_MIN = 20         # denní bod jen s aspoň 20 h dat
+E_BOD_BEH_HODIN_MIN = 3      # údaj pro Průkaz (zpátečka za běhu) jen s aspoň 3 h běhu kompresoru
 # Místnost pro bilanci (Pavle 12. 12. 2026): čidlo bliká po 0,1 °C a u podlahy to je ±2,6 kWh.
 # Změna o 0,1 platí, až vydrží 10 min; víc než 0,1 (větrání) platí hned.
 E_MISTNOST_POTVRZENI_S = 600

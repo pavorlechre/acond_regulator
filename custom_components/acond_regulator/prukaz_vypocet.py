@@ -2,7 +2,8 @@
 
 Vstupem je to, co MaR o domě skutečně naměřil:
 - UA (W/K) z bilance domu (energo.py, denní body teplo / ΔT),
-- denní body s Ø (zpátečka − místnost) → charakteristika otopné soustavy,
+- denní body s teplem a Σ (zpátečka − místnost) za běhu kompresoru → charakteristika
+  otopné soustavy (pauzy se nepočítají – zpátečka v nich chladne a návrh by vyšel nízko),
 - Statistika posledních dní (COP, elektřina na topení a TUV, Ø teploty).
 
 Klima: normál ČR 1991–2020 (celostátní průměr, ~430 m n. m.), přepočtený na
@@ -34,7 +35,7 @@ ETA_DEFAULT = 0.42         # Carnotova účinnost bez dat
 ETA_MIN, ETA_MAX = 0.25, 0.60
 COP_MIN, COP_MAX = 1.8, 7.0
 LETO_OD = 16.0             # měsíc s Ø nad 16 °C = bez topení
-K_MIN_BODU = 3             # bodů s „w" pro návrh křivky
+K_MIN_BODU = 3             # dní s údajem za běhu („qb", „wb") pro návrh křivky
 
 
 def vypoctova_teplota(vyska: float | None) -> int:
@@ -53,13 +54,20 @@ def t_mesice(vyska: float | None) -> list[float]:
 
 
 def ua_k(body: list[dict]) -> tuple[float | None, int]:
-    """K otopné soustavy (kW/K): teplo do domu za den / (24 h × Ø (zpátečka − místnost))."""
-    b = [x for x in body if isinstance(x.get("w"), (int, float)) and x["w"] > 0.3
-         and (x.get("q") or 0) > 0]
+    """K otopné soustavy (kW/K) = Σ teplo za běhu / Σ (zpátečka − místnost)·h za běhu.
+
+    Jen čas, kdy kompresor běží a dodává teplo (klíče „qb", „wb", „bh" denního bodu).
+    Starší body s „w" (průměr i přes pauzy) se ignorují – v pauze zpátečka chladne
+    na 17–20 °C a návrh křivky vycházel o 1,5–2 K nízko (Pavel 21. 12. 2026).
+    """
+    b = [x for x in body
+         if isinstance(x.get("qb"), (int, float)) and isinstance(x.get("wb"), (int, float))
+         and x["qb"] > 0 and x["wb"] > 0
+         and x["wb"] / max(0.1, float(x.get("bh") or 0.0)) > 0.3]
     if len(b) < K_MIN_BODU:
         return None, len(b)
-    q = sum(x["q"] for x in b)
-    w = sum(x["w"] for x in b) * 24.0
+    q = sum(x["qb"] for x in b)
+    w = sum(x["wb"] for x in b)
     return (q / w if w > 0 else None), len(b)
 
 
