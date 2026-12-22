@@ -39,6 +39,7 @@ from .pokojovka import PokojovkaOwner
 from .radiatory import RadiatoryController
 from .energo import EnergoBilance
 from .energoterma import EnergotermaController
+from .prukaz import Prukaz
 from .tuv_strop import TuvStropController
 from .profily import ProfilyManager
 from .runstate import RunState
@@ -231,6 +232,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     topi_ai = TopiAiManager(hass, entry, export)
     topi_ai.coordinator = coordinator
     await topi_ai.async_load()
+    # Průkaz domu (Statistika › Průkaz domu) + vánoční výzdoba schématu – nic neřídí
+    prukaz = Prukaz(hass, entry, coordinator, energo, stats)
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
         "coordinator": coordinator,
@@ -254,6 +257,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "export": export,
         # Topí AI – denní balík do soukromého repa v 18:00 (Konfigurovat → Topí AI)
         "topi_ai": topi_ai,
+        "prukaz": prukaz,
     }
     topi_ai.start()
 
@@ -344,6 +348,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # R-Ekviterma až teď: posun +1 °C je srovnaný, strategie i vypínač obnovené.
     await radiatory.async_start()
     await energo.async_start()
+    prukaz.start()
     await energoterma.async_start()
     await tuv_strop.async_start()
 
@@ -391,6 +396,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 data["energoterma"].shutdown()
             if data.get("energo") is not None:
                 data["energo"].shutdown()
+            if data.get("prukaz") is not None:
+                data["prukaz"].shutdown()
             if data.get("tuv_strop") is not None:
                 data["tuv_strop"].shutdown()
             if data.get("pokojovka") is not None:

@@ -6,6 +6,14 @@ verze podle [sémantického verzování](https://semver.org/lang/cs/).
 
 ## [Nevydáno]
 
+### Přidáno (0.18.0b50)
+- **Průkaz domu** (okno Průkaz domu ve Statistice): změřená tepelná ztráta domu, tabulka ztráty podle venkovní teploty se sloupcem Rozdíl ΔT (platí pro jakoukoli teplotu v domě), sezóna s cenou a ohřevem vody a návrh topné křivky.
+- **Návrh křivky jen z doby, kdy čerpadlo topí:** denní bod bilance nese teplo a rozdíl zpátečka − místnost jen za běhu kompresoru (bez ohřevu vody a odmrazu, den s aspoň 3 h běhu). Pauzy, kdy zpátečka chladne, návrh nesrážejí (u testera vycházel dřív o 1,5–2 K nízko).
+- **Schéma: sezónní výzdoba** 24. 12. – 6. 1.
+
+### Pozor (0.18.0b50)
+- Body bilance z doby před touto verzí návrh křivky nepoužívá. Průkaz se plní znovu – návrh se ukáže po 3 dnech nových dat (do té doby „Ještě se učím…“).
+
 ### Opraveno (0.18.0b49)
 - **Energoterma: čerpadlo už nemůže zůstat v útlumu bez pána.** Po krátkém výpadku spojení během pauzy se Energoterma uvolnila a po návratu brala svůj vlastní útlum (Netopit) za cizí – stála „čeká“ a sama by už nenastartovala, dokud někdo nezmáčkl Topit. Teď: krátký výpadek dat (do 5 min) Energotermu neuvolní; převzetí s jejím vlastním Netopit si pauzu vezme zpět; restart HA si pauzu i útlum pamatuje (a 40008 zabere dřív, než stihne zapsat Ekviterma).
 - **Energoterma: vypnutí, jiná strategie nebo Bez MaR uprostřed její pauzy** útlum zruší a topení předá Ekvitermě (Režim VYP/Léto: Topit; pod Bez MaR jednou zapíše ekvitermní žádanou, ať v čerpadle nezůstane 20 °C).

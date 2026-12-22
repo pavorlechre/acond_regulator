@@ -26,6 +26,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dis
 from homeassistant.helpers.event import async_call_later
 
 from .const import (
+    PRUKAZ_VANOCE_KEY,
+    VANOCE_AUTO,
+    VANOCE_MOZNOSTI,
     DOMAIN,
     EXPORT_DELKA_DEFAULT,
     EXPORT_DELKA_KEY,
@@ -70,8 +73,40 @@ async def async_setup_entry(
             SchemaSekundarSelect(entry),
             VrstvaSelect(entry),
             ExportDelkaSelect(data["export"], entry),
+            VanoceSelect(data["prukaz"], entry),
         ]
     )
+
+
+class VanoceSelect(RestoreEntity, SelectEntity):
+    """Vánoční výzdoba schématu (Průkaz domu, Vánoce 2026). -> select.mar_vanoce
+
+    Automaticky = 24. 12. – 6. 1.; Zapnuto / Vypnuto ručně. Zapnuto zároveň hned
+    ukáže tlačítko Průkaz domu (na vyzkoušení před Štědrým dnem).
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "Vanoce"
+    _attr_icon = "mdi:pine-tree"
+    _attr_options = list(VANOCE_MOZNOSTI)
+
+    def __init__(self, prukaz, entry: ConfigEntry) -> None:
+        self._prukaz = prukaz
+        self._attr_unique_id = f"{entry.entry_id}_{PRUKAZ_VANOCE_KEY}"
+        self._attr_device_info = device_info(entry.entry_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        self._prukaz.set_vanoce(last.state if last is not None else VANOCE_AUTO)
+
+    @property
+    def current_option(self) -> str:
+        return self._prukaz.vanoce
+
+    async def async_select_option(self, option: str) -> None:
+        self._prukaz.set_vanoce(option)
+        self.async_write_ha_state()
 
 
 class ExportDelkaSelect(RestoreEntity, SelectEntity):
